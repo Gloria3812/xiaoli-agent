@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 会话管理模块 —— 多会话持久化（阶段3）
 
