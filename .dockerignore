@@ -1,0 +1,17 @@
+.git
+.gitignore
+.venv
+__pycache__
+*.pyc
+*.log
+docs/
+.env
+backend/.env
+backend/data/*
+!backend/data/.gitkeep
+backend/knowledge/*
+!backend/knowledge/.gitkeep
+custom-themes/
+music/
+backup/
+README.en.md

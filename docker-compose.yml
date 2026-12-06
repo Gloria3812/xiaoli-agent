@@ -1,0 +1,13 @@
+services:
+  xiaoli:
+    build: .
+    container_name: xiaoli
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend/data:/app/backend/data
+      - ./custom-themes:/app/custom-themes
+      - ./music:/app/music
+    environment:
+      - TZ=Asia/Shanghai
