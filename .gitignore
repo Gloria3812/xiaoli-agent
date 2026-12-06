@@ -1,0 +1,26 @@
+# ---- secrets ----
+.env
+backend/.env
+*.env
+!.env.example
+!backend/.env.example
+
+# ---- runtime / personal data ----
+backend/data/*
+!backend/data/.gitkeep
+backend/knowledge/*
+!backend/knowledge/.gitkeep
+custom-themes/
+music/
+backup/
+
+# ---- logs & caches ----
+__pycache__/
+*.pyc
+server.log
+server.err.log
+
+# ---- OS / editor ----
+.DS_Store
+.idea/
+.vscode/
