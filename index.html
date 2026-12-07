@@ -2849,49 +2849,9 @@
 
   function scrollThread() {
     thread.scrollTop = thread.scrollHeight;
-    threadTopFade();
   }
 
-  /* 顶部渐隐：遮罩始终贴住顶边，随滚动实时移动。
-     前 27px 滚动里渐隐深度从 0 长到满，既不会一滚就整段突然变淡，也不会出现“晚半拍”的延迟。 */
-  var FADE_BAND = 80;
-  function clearFade(el) {
-    if (el._fadeMask) {
-      el.style.webkitMaskImage = '';
-      el.style.maskImage = '';
-      el._fadeMask = '';
-    }
-  }
-  function fadeEdge(el, trTop, scrollTop) {
-    var band = Math.min(FADE_BAND, scrollTop * 3);
-    if (band < 0.5) { clearFade(el); return; }
-    var r = el.getBoundingClientRect();
-    var start = trTop - r.top;      /* 元素内部坐标：顶边位置 */
-    var end = start + band;         /* 元素内部坐标：完全恢复不透明 */
-    if (r.bottom <= trTop + 0.5 || end <= 0) { clearFade(el); return; }
-    var grad;
-    if (start > 0) {
-      grad = 'linear-gradient(to bottom, rgba(0,0,0,0) ' + start.toFixed(1) + 'px, rgba(0,0,0,1) ' + end.toFixed(1) + 'px)';
-    } else {
-      var a0 = Math.min(1, -start / band);
-      if (a0 >= 0.999) { clearFade(el); return; }
-      grad = 'linear-gradient(to bottom, rgba(0,0,0,' + a0.toFixed(3) + ') 0px, rgba(0,0,0,1) ' + end.toFixed(1) + 'px)';
-    }
-    if (el._fadeMask === grad) return;
-    el._fadeMask = grad;
-    el.style.webkitMaskImage = grad;
-    el.style.maskImage = grad;
-  }
-  function threadTopFade() {
-    if (!thread) return;
-    var tr = thread.getBoundingClientRect();
-    var st = Math.max(0, thread.scrollTop);
-    var rows = thread.querySelectorAll('.msg .bubble > .bd, .trace');
-    for (var i = 0; i < rows.length; i++) {
-      if (st > 0) fadeEdge(rows[i], tr.top, st); else clearFade(rows[i]);
-    }
-  }
-  if (thread) thread.addEventListener('scroll', threadTopFade);
+  /* 顶部不做渐隐：消息滚动到聊天框顶边时直接干净截断 */
 
   /* ---- 轻量 Markdown 渲染（先转义再解析，防注入） ---- */
   function escapeHtml(s) {
