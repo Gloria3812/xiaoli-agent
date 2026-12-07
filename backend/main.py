@@ -716,10 +716,144 @@ def _check_keywords_daily():
 watch_monitor._check_keywords = _check_keywords_daily
 
 
+# ------------------------------------------------------------
+# 按用户定时推送：每天 14:00 资讯 / 21:30 晚安
+# 每个用户用自己的记忆、待办、模型和 SMTP，不会串数据
+# ------------------------------------------------------------
+PUSH_STATE_FILE = DATA / "push_state.json"
+_push_state_lock = threading.Lock()
+
+
+def _user_todos(ctx: UserContext):
+    data = _load(Path(ctx.todos_file), [])
+    return data if isinstance(data, list) else []
+
+
+def _push_news(ctx: UserContext) -> bool:
+    from agent.config import NEWS_QUERY
+    from agent.tools import _search_tavily
+
+    interests = ctx.memory.top_interests(limit=3) or [NEWS_QUERY]
+    candidates = []
+    seen = set()
+    for kw in interests:
+        for r in _search_tavily(kw, max_results=3):
+            url = r.get("url", "")
+            if url and url in seen:
+                continue
+            seen.add(url)
+            candidates.append({
+                "tag": kw,
+                "title": r.get("title", "无标题"),
+                "url": url,
+                "snippet": (r.get("content", "") or "")[:150],
+            })
+    if not candidates:
+        return False
+
+    now = datetime.now()
+    cand_text = "\n".join(
+        f"[{c['tag']}] {c['title']} ({c['url']})\n  {c['snippet']}"
+        for c in candidates
+    )
+    prompt = f"""你是个人助手"小璃"。基于用户兴趣为 TA 写一份《今日资讯》摘要。
+用户感兴趣的话题: {interests}
+要求：
+1. 每条一句话讲清内容，格式: 标题 — 摘要 ([链接](url))，最多 6 条
+2. 开头加一句个性化的话，说明为什么选这些（联系用户兴趣）
+3. 开头第一行固定为: **今日精选 · {now.strftime('%m月%d日')}**
+
+候选资讯:
+{cand_text}"""
+    try:
+        digest = ctx.llm.chat_simple(prompt, temperature=0.5).strip()
+    except Exception as e:
+        print(f"⚠️ 资讯摘要 LLM 失败：{e}")
+        digest = "\n".join(f"- {c['title']} {c['url']}" for c in candidates[:6])
+
+    ctx.inbox.push("news", "今日资讯 · " + " · ".join(interests), digest)
+    _emailer.send_email(
+        f"小璃 · 今日资讯 {now.strftime('%m月%d日')}",
+        _emailer.md_to_html(digest),
+        ctx.settings,
+    )
+    return True
+
+
+def _push_encourage(ctx: UserContext) -> bool:
+    now = datetime.now()
+    mem_summary = ctx.memory.get_summary()
+    todos = [t for t in _user_todos(ctx) if not t.get("done")][:5]
+    todo_str = "\n".join(
+        "- " + str(t.get("title") or "") + (f" (截止 {t.get('due')})" if t.get("due") else "")
+        for t in todos
+    ) or "暂无待办"
+
+    prompt = f"""你是用户的 AI 伙伴"小璃"，已陪伴 TA 很久。请写一条今晚睡前推送的鼓励语。
+要求：
+1. 温暖、真诚、简短（2-4 句），像朋友说话，不是客服套话
+2. 结合下面的用户记忆与待办，提到具体的事，让 TA 感到被理解
+3. 如果记忆里有用户的名字就称呼名字，没有就用"你"
+
+用户记忆:
+{mem_summary}
+
+用户当前待办:
+{todo_str}"""
+    try:
+        text = ctx.llm.chat_simple(prompt, temperature=0.9).strip()
+    except Exception as e:
+        print(f"⚠️ 鼓励语 LLM 失败：{e}")
+        text = "晚安。今天的你已经做得很好了，明天继续加油。"
+
+    ctx.inbox.push("encourage", "晚安 · " + now.strftime("%m月%d日"), text)
+    _emailer.send_email(
+        f"小璃 · 晚安 {now.strftime('%m月%d日')}",
+        _emailer.md_to_html(text),
+        ctx.settings,
+    )
+    return True
+
+
+def _run_push(kind: str, force: bool = False):
+    today = _today()
+    for uid in list(users.data.get("users", {}).keys()):
+        try:
+            ctx = users.context(uid)
+            if not ctx:
+                continue
+            with _push_state_lock:
+                state = _load(PUSH_STATE_FILE, {})
+            if not force and state.get(uid, {}).get(kind) == today:
+                continue
+            ok = _push_news(ctx) if kind == "news" else _push_encourage(ctx)
+            if ok:
+                with _push_state_lock:
+                    state = _load(PUSH_STATE_FILE, {})
+                    state.setdefault(uid, {})[kind] = today
+                    _save(PUSH_STATE_FILE, state)
+                print(f"📨 {kind} pushed → {ctx.username}")
+        except Exception as e:  # noqa: BLE001
+            print(f"⚠️ {kind} push failed for {uid}: {e}")
+
+
+def _push_loop():
+    while True:
+        try:
+            now = datetime.now()
+            if (now.hour, now.minute) >= PUSH_NEWS_TIME:
+                _run_push("news")
+            if (now.hour, now.minute) >= PUSH_ENCOURAGE_TIME:
+                _run_push("encourage")
+        except Exception:
+            pass
+        time.sleep(30)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # 多用户第一阶段：每位用户的数据在登录后按需加载；
-    # 全局的定时推送/关键词监控会串用户，先关闭，后续按用户重建。
+    # 按用户定时推送（资讯 / 晚安），每人用自己的记忆和邮箱
+    threading.Thread(target=_push_loop, daemon=True).start()
     yield
 
 

@@ -17,9 +17,9 @@ from .config import SMTP_HOST, SMTP_PORT, EMAIL_SENDER, EMAIL_AUTH_CODE
 from .settings import settings
 
 
-def get_receiver_email() -> str:
-    """读取用户绑定的接收邮箱（在设置里）"""
-    return (settings.get("email") or "").strip()
+def get_receiver_email(st=None) -> str:
+    """读取用户绑定的接收邮箱（在设置里）；可传入其他 Settings 实例"""
+    return ((st or settings).get("email") or "").strip()
 
 
 def save_receiver_email(email: str) -> bool:
@@ -31,31 +31,31 @@ def save_receiver_email(email: str) -> bool:
         return False
 
 
-def _smtp_sender() -> str:
+def _smtp_sender(st=None) -> str:
     """发件邮箱：设置里填的优先，没填就用 config.py 里的兜底"""
-    return (settings.get("smtp_sender") or "").strip() or EMAIL_SENDER
+    return ((st or settings).get("smtp_sender") or "").strip() or EMAIL_SENDER
 
 
-def _smtp_host() -> str:
+def _smtp_host(st=None) -> str:
     """SMTP 服务器：设置里填的优先，没填默认 QQ"""
-    return (settings.get("smtp_host") or "").strip() or SMTP_HOST
+    return ((st or settings).get("smtp_host") or "").strip() or SMTP_HOST
 
 
-def _smtp_port() -> int:
+def _smtp_port(st=None) -> int:
     try:
-        return int(settings.get("smtp_port") or SMTP_PORT)
+        return int((st or settings).get("smtp_port") or SMTP_PORT)
     except Exception:
         return SMTP_PORT
 
 
-def _smtp_auth_code() -> str:
+def _smtp_auth_code(st=None) -> str:
     """SMTP 授权码：设置里填的优先，没填就用 config.py 里的兜底"""
-    return (settings.get("smtp_auth_code") or "").strip() or EMAIL_AUTH_CODE
+    return ((st or settings).get("smtp_auth_code") or "").strip() or EMAIL_AUTH_CODE
 
 
-def smtp_configured() -> bool:
+def smtp_configured(st=None) -> bool:
     """SMTP 是否已配齐（服务器 + 发件邮箱 + 授权码）"""
-    return bool(_smtp_host() and _smtp_sender() and _smtp_auth_code())
+    return bool(_smtp_host(st) and _smtp_sender(st) and _smtp_auth_code(st))
 
 
 def md_to_html(text: str) -> str:
@@ -71,21 +71,21 @@ def md_to_html(text: str) -> str:
             f"{html}</div>")
 
 
-def send_email(subject: str, body_html: str) -> str:
+def send_email(subject: str, body_html: str, st=None) -> str:
     """发一封邮件，返回结果描述；没绑定/没配置就降级跳过，不抛异常"""
-    receiver = get_receiver_email()
+    receiver = get_receiver_email(st)
     if not receiver:
         return "[跳过] 未绑定接收邮箱"
-    sender = _smtp_sender()
-    auth_code = _smtp_auth_code()
-    if not smtp_configured():
+    sender = _smtp_sender(st)
+    auth_code = _smtp_auth_code(st)
+    if not smtp_configured(st):
         return "[跳过] 未配置 SMTP（在设置里填发件邮箱 / SMTP 授权码）"
     try:
         msg = MIMEText(body_html, "html", "utf-8")
         msg["Subject"] = Header(subject, "utf-8")
         msg["From"] = sender
         msg["To"] = receiver
-        server = smtplib.SMTP_SSL(_smtp_host(), _smtp_port(), timeout=15)
+        server = smtplib.SMTP_SSL(_smtp_host(st), _smtp_port(st), timeout=15)
         server.login(sender, auth_code)
         server.sendmail(sender, [receiver], msg.as_string())
         server.quit()
