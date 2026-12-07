@@ -1806,8 +1806,8 @@
 
       <aside class="td" id="tdPanel" aria-live="polite">
         <div class="td-head">
-          <span class="td-title">今日待办</span>
-          <span class="td-k">TODAY</span>
+          <span class="td-title">待办</span>
+          <span class="td-k">TODO</span>
         </div>
         <div class="td-list" id="tdList">
           <div class="td-empty">暂无待办</div>
@@ -3395,13 +3395,13 @@
       if (!r.ok) throw new Error('HTTP ' + r.status);
       var d = await r.json();
       renderChart(d.items || []);
-      // 只显示今天的：今天到期的，或今天完成的（已完成会划线）
+      // 显示所有未完成待办；过期的不显示；无日期的排在最后
       var today = todayStr();
       var filtered = (d.items || []).filter(function (t) {
+        if (t.done) return false;
         var due = String(t.due || '').slice(0, 10);
-        var comp = String(t.completed_at || '').slice(0, 10);
-        if (!due) return !t.done;          // 没定截止日期的进行中事项也显示
-        return due === today || comp === today;
+        if (due && due < today) return false;
+        return true;
       });
       var items = filtered.slice().sort(function (a, b) {
         if (!!a.done !== !!b.done) return a.done ? 1 : -1;
@@ -3410,7 +3410,7 @@
       list.innerHTML = '';
       if (!items.length) {
         var e = document.createElement('div');
-        e.className = 'td-empty'; e.textContent = '今日暂无待办';
+        e.className = 'td-empty'; e.textContent = '暂无待办';
         list.appendChild(e);
         return;
       }
