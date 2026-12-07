@@ -1509,29 +1509,28 @@
     .auth-panel{left:24px;right:24px;width:auto;top:auto;bottom:12%;transform:translateY(20px);}
     body.choosing-auth .auth-panel{transform:translateY(0);}
   }
-  /* ================= 移动端轻量模式 ================= */
+  /* ================= 移动端适配（保留桌面效果） ================= */
   .m-nav{display:none;}
   @media (max-width:760px){
-    :root{
-      --wenkai:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
-      --display:"PingFang SC","Microsoft YaHei",serif;
-      --mono:ui-monospace,SFMono-Regular,Consolas,monospace;
-    }
-    .app{
-      --head:"PingFang SC","Microsoft YaHei",serif;
-      --display:"PingFang SC","Microsoft YaHei",serif;
-      --wenkai:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
-      --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",system-ui,sans-serif;
-      --mono:ui-monospace,Consolas,"SF Mono",Menlo,monospace;
-    }
-    .app *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}
-    .intro .theme-panel,.intro .theme-card,.intro .auth-panel{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}
-    .app .glass,.app .composer,.app .msg .bubble,.app .p-card,.app .s-card,
-    .app .wx,.app .mem,.app .mp,.app .td,.app .news,.app .duo,.app .side-right>*{
-      background-color:rgba(255,248,240,.17)!important;
-    }
-    .app .logo-name,.app h1,.app .h-hero h1,.app .p-head h1,.app .s-head h1,
-    .app .auth-logo,.app .hero h1{font-family:"PingFang SC","Microsoft YaHei",sans-serif!important;}
+    .app .logo .logo-name{font-size:40px;margin-top:16px;}
+    .app .logo .logo-latin{margin-top:10px;}
+    .app .logo .logo-rule{width:140px;margin-top:18px;}
+    .app .nav .right{gap:10px;}
+    .app .nav .lang{display:none;}
+    .app .nav .pill{padding:6px 12px;font-size:11px;}
+    .app .p-page{padding-left:0;}
+    .app .p-swipe,.app .p-page{min-width:0;}
+    .app .p-grid{grid-template-columns:1fr!important;gap:14px;}
+    .app .p-card{grid-column:1/-1!important;}
+    .app .s-grid{grid-template-columns:1fr!important;gap:14px;}
+    .app .s-card{grid-column:1/-1!important;}
+    .app .s-body,.app .s-grid,.app .s-card{min-width:0;}
+    .hero{left:20px;right:20px;bottom:14%;}
+    .hero .kicker{font-size:9.5px;letter-spacing:.12em;white-space:normal;}
+    .hero h1{font-size:clamp(28px,8vw,40px);}
+    .hero .lede{font-size:12px;line-height:1.8;}
+    .hero .actions{flex-wrap:wrap;gap:10px;}
+    .hero .actions .chip{flex:1 1 auto;}
     .app .composer{padding-bottom:12px;}
     .app .composer .send{width:44px;height:44px;}
     .app .chip,.app .icon,.app .mp-btn,.app .s-nav button,.app .s-styles button,
@@ -1546,7 +1545,8 @@
     .m-nav{
       display:flex;position:fixed;left:12px;right:12px;bottom:calc(8px + env(safe-area-inset-bottom));
       z-index:40;height:56px;padding:6px;gap:4px;align-items:center;border-radius:18px;
-      background:rgba(30,26,24,.62);box-shadow:0 10px 30px rgba(0,0,0,.22);
+      background:rgba(255,248,240,.14);box-shadow:0 10px 30px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.25);
+      backdrop-filter:blur(18px) saturate(120%);-webkit-backdrop-filter:blur(18px) saturate(120%);
     }
     .m-nav button{flex:1;height:44px;border:0;border-radius:12px;background:transparent;
       color:rgba(255,255,255,.68);font-family:var(--wenkai);font-size:12px;letter-spacing:.04em;}
@@ -2602,12 +2602,6 @@
   var card = document.getElementById('wall');
   var canvas = document.getElementById('liquid');
   if (!canvas || !window.LiquidBackground) {
-    if (card) card.classList.add('no-gl');
-    return;
-  }
-
-  /* 移动端轻量模式：跳过 WebGL 液态效果，改用静态壁纸 */
-  if (window.matchMedia && window.matchMedia('(max-width: 760px)').matches) {
     if (card) card.classList.add('no-gl');
     return;
   }
@@ -4222,6 +4216,8 @@
     }
   }
   async function loadPersonal() {
+    // 先让卡片入场，数据到了再填；避免接口慢时整页看起来是空的
+    if (personalEl) personalEl.classList.add('show');
     try {
       var r = await fetch('/api/personal');
       if (!r.ok) throw new Error('HTTP ' + r.status);
