@@ -1559,6 +1559,26 @@
       z-index:39;padding:10px;border-radius:18px;background:rgba(30,26,24,.78);
     }
   }
+  /* ================= 移动端 Settings：仿 Personal 结构 ================= */
+  @media (max-width:760px){
+    .app .settings{overflow:hidden;}
+    .app .s-wrap{height:100dvh;min-height:0;display:flex;flex-direction:column;padding:120px 22px 0;}
+    .app .s-head{flex:none;margin-bottom:14px;}
+    .app .s-quote{display:none;}
+    .app .s-body{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;}
+    .app .s-nav{
+      flex:none;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;
+      height:auto;padding:6px;gap:4px;
+    }
+    .app .s-nav::-webkit-scrollbar{display:none;}
+    .app .s-nav button{flex:none;white-space:nowrap;min-height:44px;}
+    .app .s-grid{
+      flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+      -webkit-overflow-scrolling:touch;scrollbar-width:none;
+      padding-bottom:calc(84px + env(safe-area-inset-bottom));
+    }
+    .app .s-grid::-webkit-scrollbar{display:none;}
+  }
 </style>
 </head>
 <body>
