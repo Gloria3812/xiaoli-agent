@@ -52,7 +52,7 @@
     --wenkai:"LXGW WenKai","Kaiti SC","STKaiti",serif;
     --display:"RS_C","LXGW WenKai","Kaiti SC","STKaiti",serif;
     --ease:cubic-bezier(.22,.61,.36,1);
-    --main-bg:url("img/home-tulips.png");
+    --main-bg:url("img/home-tulips.png?v=2");
   }
   html[data-theme="gleam"]{--main-bg:url("img/theme-gleam.jpg");}
   *{box-sizing:border-box;}
@@ -77,7 +77,7 @@
     will-change:transform,filter;
   }
   body.ready .wall{transform:scale(1.01);filter:blur(0px) saturate(1.02);}
-  .wall.no-gl{background:url("wallpaper.jpg") center 45% / cover no-repeat;}
+  .wall.no-gl{background:url("wallpaper.jpg?v=2") center 45% / cover no-repeat;}
   #liquid{position:absolute;inset:0;width:100%;height:100%;display:block;}
 
   /* 一层很淡的暗角，让白字在任何背景上都站得住 */
@@ -2362,7 +2362,7 @@
     if (wall) wall.style.backgroundImage = intro ? 'url("' + intro + '")' : '';
     var liquid = window.__liquidApp;
     if (liquid && liquid.loadImage) {
-      var src = intro || (window.__wallSrc || 'wallpaper.jpg');
+      var src = intro || (window.__wallSrc || 'wallpaper.jpg?v=2');
       try {
         var p = liquid.loadImage(src);
         if (p && p.catch) p.catch(function () {});
@@ -2600,7 +2600,7 @@
 (function () {
   'use strict';
 
-  var WALL_SRC = "wallpaper.jpg";
+  var WALL_SRC = "wallpaper.jpg?v=2";
   window.__wallSrc = WALL_SRC;
 
   var card = document.getElementById('wall');
