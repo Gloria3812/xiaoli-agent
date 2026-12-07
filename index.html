@@ -1402,6 +1402,22 @@
   .app .s-chips button.on{background:rgba(255,255,255,.85);color:#5a3a42;border-color:transparent;}
   .app .s-frow{display:flex;align-items:center;gap:12px;padding:9px 0;font-family:var(--wenkai);
     font-size:12.5px;color:rgba(255,255,255,.85);}
+  /* 音乐库 */
+  .app .s-music-actions{display:flex;align-items:center;gap:12px;margin:4px 0 10px;flex-wrap:wrap;}
+  .app .s-music-import{display:inline-flex;align-items:center;padding:8px 16px;border-radius:999px;cursor:pointer;
+    background:rgba(255,255,255,.85);color:#5a3a42;font-family:var(--wenkai);font-size:12px;}
+  .app .s-music-list{max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;scrollbar-width:thin;}
+  .app .s-music-row{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:10px;}
+  .app .s-music-row:hover{background:rgba(255,255,255,.08);}
+  .app .s-music-row .m-title{flex:1;min-width:0;}
+  .app .s-music-row .m-title b{display:block;font-family:var(--wenkai);font-size:12.5px;font-weight:600;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .app .s-music-row .m-title span{display:block;font-family:var(--wenkai);font-size:10.5px;color:rgba(255,255,255,.55);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .app .s-music-row button{border:0;background:rgba(255,255,255,.10);color:rgba(255,255,255,.8);
+    border-radius:50%;width:30px;height:30px;cursor:pointer;font-size:12px;flex:none;}
+  .app .s-music-row button:hover{background:rgba(255,255,255,.2);color:#fff;}
+  .app .s-music-empty{font-family:var(--wenkai);font-size:11.5px;color:rgba(255,255,255,.45);}
   .app .s-frow svg{width:16px;height:16px;stroke:rgba(255,255,255,.7);fill:none;stroke-width:1.4;flex:none;}
   .app .s-frow .sw{margin-left:auto;}
   .app .sw{position:relative;width:38px;height:22px;border-radius:999px;border:0;cursor:pointer;
@@ -2155,9 +2171,9 @@
             <svg viewBox="0 0 24 24"><path d="M12 3 4 7l8 4 8-4z"/><path d="M4 12l8 4 8-4M4 17l8 4 8-4"/></svg>
             <span>记忆管理<i>MEMORY</i></span>
           </button>
-          <button data-target="s-functions">
-            <svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/></svg>
-            <span>隐私与安全<i>PRIVACY</i></span>
+          <button data-target="s-music">
+            <svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="16" r="2"/></svg>
+            <span>音乐库<i>MUSIC</i></span>
           </button>
           <button data-target="s-notify">
             <svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
@@ -2207,25 +2223,14 @@
             </div>
           </article>
 
-          <article class="s-card c9" id="s-functions">
-            <div class="s-h"><span class="ico">▦</span>功能开关</div>
-            <div class="s-sub">开启你需要的功能模块</div>
-            <div class="s-frow">
-              <svg viewBox="0 0 24 24"><path d="M7 17a4 4 0 0 1 .6-8 5 5 0 0 1 9.6 1.4A3.5 3.5 0 0 1 17 17z"/></svg>
-              天气提醒<button class="sw on" data-sk="fnWeather"></button>
+          <article class="s-card c9" id="s-music">
+            <div class="s-h"><span class="ico">♫</span>音乐库</div>
+            <div class="s-sub">导入 mp3 / flac / m4a，右侧播放器会立刻更新；音乐目前为所有人共享</div>
+            <div class="s-music-actions">
+              <label class="s-music-import">＋ 导入音乐<input type="file" id="musicInput" accept="audio/*" multiple hidden></label>
+              <span class="s-email-status" id="musicStatus"></span>
             </div>
-            <div class="s-frow">
-              <svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="16" r="2"/></svg>
-              音乐推荐<button class="sw on" data-sk="fnMusic"></button>
-            </div>
-            <div class="s-frow">
-              <svg viewBox="0 0 24 24"><path d="M5 5h14v14H5z"/><path d="M8.5 12l2.5 2.5L16 9"/></svg>
-              待办管理<button class="sw on" data-sk="fnTodo"></button>
-            </div>
-            <div class="s-frow">
-              <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/></svg>
-              日程提醒<button class="sw on" data-sk="fnSchedule"></button>
-            </div>
+            <div class="s-music-list" id="musicList"><div class="s-music-empty">还没有音乐</div></div>
           </article>
 
           <article class="s-card c8" id="s-notify">
@@ -3689,6 +3694,12 @@
   }
   (function () {
     if (!mpAudio) return;
+    window.__mpReload = mpLoadList;
+    window.__mpPlayFile = function (file) {
+      for (var i = 0; i < mpList.length; i++) {
+        if (mpList[i].file === file) { mpIndex = i; mpLoad(i, true); return; }
+      }
+    };
     var playBtn = document.getElementById('mpPlay');
     playBtn.addEventListener('click', function () {
       if (!mpList.length) return;
@@ -4032,6 +4043,90 @@
       fetch('/api/logout-all', { method: 'POST' }).then(function () {
         location.reload();
       }).catch(function () { location.reload(); });
+    });
+
+    /* 音乐库：导入 / 播放 / 删除 */
+    var musicInput = document.getElementById('musicInput');
+    var musicListEl = document.getElementById('musicList');
+    var musicStatus = document.getElementById('musicStatus');
+    function setMusicStatus(t) { if (musicStatus) musicStatus.textContent = t || ''; }
+    function renderMusic(items) {
+      if (!musicListEl) return;
+      musicListEl.innerHTML = '';
+      if (!items.length) {
+        var e = document.createElement('div');
+        e.className = 's-music-empty';
+        e.textContent = '还没有音乐';
+        musicListEl.appendChild(e);
+        return;
+      }
+      items.forEach(function (it) {
+        var row = document.createElement('div');
+        row.className = 's-music-row';
+        var title = document.createElement('div');
+        title.className = 'm-title';
+        var b = document.createElement('b');
+        b.textContent = it.title || it.file;
+        var sp = document.createElement('span');
+        sp.textContent = it.artist || '未知歌手';
+        title.appendChild(b);
+        title.appendChild(sp);
+        var play = document.createElement('button');
+        play.type = 'button';
+        play.textContent = '▶';
+        play.title = '播放';
+        play.addEventListener('click', function () {
+          if (window.__mpPlayFile) window.__mpPlayFile(it.file);
+        });
+        var del = document.createElement('button');
+        del.type = 'button';
+        del.textContent = '×';
+        del.title = '删除';
+        del.addEventListener('click', function () {
+          askConfirm('删除「' + (it.title || it.file) + '」？').then(function (ok) {
+            if (!ok) return;
+            fetch('/api/music/delete', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ file: it.file })
+            }).then(function () {
+              loadMusicLibrary();
+              if (window.__mpReload) window.__mpReload();
+            }).catch(function () {});
+          });
+        });
+        row.appendChild(title);
+        row.appendChild(play);
+        row.appendChild(del);
+        musicListEl.appendChild(row);
+      });
+    }
+    function loadMusicLibrary() {
+      fetch('/api/music').then(function (r) { return r.json(); }).then(function (d) {
+        renderMusic((d && d.items) || []);
+      }).catch(function () {});
+    }
+    loadMusicLibrary();
+    if (musicInput) musicInput.addEventListener('change', function () {
+      var files = Array.prototype.slice.call(musicInput.files || []);
+      if (!files.length) return;
+      setMusicStatus('导入中…');
+      var chain = Promise.resolve();
+      files.forEach(function (f) {
+        chain = chain.then(function () {
+          return fetch('/api/music/upload?name=' + encodeURIComponent(f.name), { method: 'POST', body: f })
+            .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); });
+        });
+      });
+      chain.then(function () {
+        musicInput.value = '';
+        setMusicStatus('导入完成');
+        loadMusicLibrary();
+        if (window.__mpReload) window.__mpReload();
+      }).catch(function () {
+        musicInput.value = '';
+        setMusicStatus('导入失败');
+      });
     });
     if (aSave) aSave.addEventListener('click', function () {
       aSave.disabled = true;

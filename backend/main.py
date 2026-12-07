@@ -1704,6 +1704,50 @@ def list_music():
     return {"items": items}
 
 
+@app.post("/api/music/upload")
+async def upload_music(request: Request, name: str = "track.mp3", ctx: UserContext = Depends(require_ctx)):
+    """接收原始音频字节，存进 music/；文件名保留，重名自动加序号。"""
+    data = await request.body()
+    if not data:
+        return JSONResponse({"error": "空文件"}, status_code=400)
+    if len(data) > 50 * 1024 * 1024:
+        return JSONResponse({"error": "音频过大（上限 50MB）"}, status_code=400)
+    safe = Path(str(name or "track.mp3").replace("\\", "/")).name
+    safe = "".join(ch for ch in safe if ch not in '\\/:*?"<>|')[:120] or "track.mp3"
+    suffix = Path(safe).suffix.lower()
+    if suffix not in AUDIO_EXT:
+        return JSONResponse({"error": "不支持的音频格式"}, status_code=400)
+    stem = Path(safe).stem[:80] or "track"
+    MUSIC_DIR.mkdir(parents=True, exist_ok=True)
+    fn = stem + suffix
+    i = 1
+    while (MUSIC_DIR / fn).exists():
+        fn = "%s-%d%s" % (stem, i, suffix)
+        i += 1
+    (MUSIC_DIR / fn).write_bytes(data)
+    return {"ok": True, "file": fn}
+
+
+@app.post("/api/music/delete")
+async def delete_music(request: Request, ctx: UserContext = Depends(require_ctx)):
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "请求体不是合法 JSON"}, status_code=400)
+    fn = Path(str(body.get("file") or "").replace("\\", "/")).name
+    fp = (MUSIC_DIR / fn).resolve()
+    try:
+        fp.relative_to(MUSIC_DIR.resolve())
+    except ValueError:
+        return JSONResponse({"error": "路径不合法"}, status_code=400)
+    if fp.is_file() and fp.suffix.lower() in AUDIO_EXT:
+        try:
+            fp.unlink()
+        except Exception as e:
+            return JSONResponse({"error": str(e)}, status_code=400)
+    return {"ok": True}
+
+
 @app.get("/api/news")
 def get_news(ctx: UserContext = Depends(require_ctx)):
     """右侧资讯栏：取主动服务推送过的资讯/监控条目。"""
