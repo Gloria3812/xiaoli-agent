@@ -1017,6 +1017,31 @@
   .theme-meta{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:10px;padding:0 4px 4px;}
   .theme-meta b{font-family:var(--wenkai);font-size:14px;font-weight:600;}
   .theme-meta i{font-family:var(--mono,monospace);font-size:8.5px;letter-spacing:.18em;font-style:normal;color:rgba(255,255,255,.5);}
+  /* Expand Card 风格的主题选择 */
+  .theme-list{display:flex;flex-direction:column;gap:10px;margin-bottom:14px;}
+  .theme-row{position:relative;height:72px;border-radius:20px;overflow:hidden;cursor:pointer;
+    background:rgba(255,248,240,.10);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 10px 30px rgba(20,10,16,.14);
+    backdrop-filter:blur(18px) saturate(120%);-webkit-backdrop-filter:blur(18px) saturate(120%);
+    transition:height .5s cubic-bezier(.3,1.2,.4,1),background .25s ease;}
+  .theme-row .theme-art{position:absolute;left:10px;top:10px;width:52px;height:52px;border-radius:13px;
+    background-size:cover;background-position:center;
+    transition:left .5s cubic-bezier(.3,1.2,.4,1),top .5s cubic-bezier(.3,1.2,.4,1),
+               width .5s cubic-bezier(.3,1.2,.4,1),height .5s cubic-bezier(.3,1.2,.4,1),border-radius .5s;}
+  .theme-row .theme-info{position:absolute;left:76px;top:16px;display:flex;align-items:baseline;gap:12px;
+    transition:left .5s cubic-bezier(.3,1.2,.4,1),top .5s cubic-bezier(.3,1.2,.4,1);}
+  .theme-row .theme-info b{font-family:var(--wenkai);font-size:15px;font-weight:600;}
+  .theme-row .theme-info i{font-family:var(--mono,monospace);font-size:8.5px;letter-spacing:.18em;font-style:normal;color:rgba(255,255,255,.5);}
+  .theme-row .theme-more{position:absolute;left:20px;right:20px;bottom:16px;display:flex;align-items:center;gap:10px;
+    font-family:var(--wenkai);font-size:11.5px;color:rgba(255,255,255,.65);
+    opacity:0;transform:translateY(8px);transition:opacity .3s .14s,transform .35s .14s;}
+  .theme-row .theme-more em{font-style:normal;margin-left:auto;color:#fff;font-size:11px;}
+  .theme-row.open{height:300px;}
+  .theme-row.open .theme-art{left:10px;top:10px;width:calc(100% - 20px);height:190px;border-radius:15px;}
+  .theme-row.open .theme-info{left:20px;top:212px;}
+  .theme-row.open .theme-more{opacity:1;transform:none;}
+  .theme-row.is-active{box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 0 0 6px rgba(255,255,255,.10),0 10px 30px rgba(20,10,16,.14);}
+  .theme-row:focus-visible{outline:2px solid rgba(255,255,255,.6);outline-offset:2px;}
   @media (max-width:760px){
     .theme-panel{left:24px;right:24px;width:auto;max-height:86dvh;overflow-y:auto;}
     .theme-grid{flex-direction:column;}
@@ -1761,16 +1786,19 @@
     <button class="theme-exit" id="themeExit" aria-label="退出主题选择">← 返回</button>
     <div class="theme-kicker">APPEARANCE</div>
     <h2 class="theme-title">选择主题</h2>
-    <div class="theme-grid">
-      <button class="theme-card is-active" data-theme="rose">
-        <span class="theme-thumb" style="background-image:url('img/thumb-home-tulips.jpg')"></span>
-        <span class="theme-meta"><b>冰点玫瑰</b><i>FROZEN ROSE</i></span>
-      </button>
-      <button class="theme-card" data-theme="gleam">
-        <span class="theme-thumb" style="background-image:url('img/thumb-gleam.jpg')"></span>
-        <span class="theme-meta"><b>浮光游鳞</b><i>GLEAMING SCALES</i></span>
-      </button>
+    <div class="theme-list" id="themeList">
+      <div class="theme-row is-active" data-theme="rose" data-thumb="img/thumb-home-tulips.jpg" data-art="img/home-tulips.png?v=2" role="button" tabindex="0">
+        <span class="theme-art" style="background-image:url('img/thumb-home-tulips.jpg')"></span>
+        <span class="theme-info"><b>冰点玫瑰</b><i>FROZEN ROSE</i></span>
+        <span class="theme-more"><span>粉色油画郁金香 · 雨窗入场</span><em>点击切换</em></span>
+      </div>
+      <div class="theme-row" data-theme="gleam" data-thumb="img/thumb-gleam.jpg" data-art="img/theme-gleam.jpg" role="button" tabindex="0">
+        <span class="theme-art" style="background-image:url('img/thumb-gleam.jpg')"></span>
+        <span class="theme-info"><b>浮光游鳞</b><i>GLEAMING SCALES</i></span>
+        <span class="theme-more"><span>墨绿水面 · 金色浮光</span><em>点击切换</em></span>
+      </div>
     </div>
+    <div class="theme-grid" id="themeGrid"></div>
     <div class="theme-add">
       <button class="theme-add-btn" id="themeAddBtn" type="button">＋ 自定义主题</button>
       <div class="theme-form" id="themeForm" hidden>
@@ -2357,6 +2385,13 @@
     for (var i = 0; i < cards.length; i++) {
       cards[i].classList.toggle('is-active', cards[i].getAttribute('data-theme') === name);
     }
+    var rows = document.querySelectorAll('.theme-row');
+    for (var j = 0; j < rows.length; j++) {
+      var on = rows[j].getAttribute('data-theme') === name;
+      rows[j].classList.toggle('is-active', on);
+      var em = rows[j].querySelector('em');
+      if (em) em.textContent = on ? '当前主题' : '点击切换';
+    }
     var wall = document.getElementById('wall');
     var intro = name === 'gleam' ? 'img/theme-gleam.jpg' : '';
     if (wall) wall.style.backgroundImage = intro ? 'url("' + intro + '")' : '';
@@ -2549,6 +2584,38 @@
     applyTheme(initialTheme);
   }
   loadCustomThemes();
+
+  /* Expand Card 风格的主题选择 */
+  var themeRows = Array.prototype.slice.call(document.querySelectorAll('.theme-row'));
+  function closeThemeRow(row) {
+    row.classList.remove('open');
+    var art = row.querySelector('.theme-art');
+    if (art) art.style.backgroundImage = 'url("' + row.getAttribute('data-thumb') + '")';
+  }
+  function openThemeRow(row) {
+    themeRows.forEach(function (r) { if (r !== row) closeThemeRow(r); });
+    row.classList.add('open');
+    var art = row.querySelector('.theme-art');
+    if (art) art.style.backgroundImage = 'url("' + row.getAttribute('data-art') + '")';
+    applyTheme(row.getAttribute('data-theme'));
+  }
+  themeRows.forEach(function (row) {
+    function act() {
+      if (row.classList.contains('open')) closeThemeRow(row);
+      else openThemeRow(row);
+    }
+    row.addEventListener('click', act);
+    row.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); }
+    });
+  });
+  var setupBtnEarly = document.getElementById('setup');
+  if (setupBtnEarly) setupBtnEarly.addEventListener('click', function () {
+    setTimeout(function () {
+      var active = document.querySelector('.theme-row.is-active');
+      if (active && !active.classList.contains('open')) openThemeRow(active);
+    }, 320);
+  });
 
   var setupBtn = document.getElementById('setup');
   if (setupBtn) setupBtn.addEventListener('click', function () {
