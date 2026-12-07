@@ -1509,6 +1509,54 @@
     .auth-panel{left:24px;right:24px;width:auto;top:auto;bottom:12%;transform:translateY(20px);}
     body.choosing-auth .auth-panel{transform:translateY(0);}
   }
+  /* ================= 移动端轻量模式 ================= */
+  .m-nav{display:none;}
+  @media (max-width:760px){
+    :root{
+      --wenkai:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+      --display:"PingFang SC","Microsoft YaHei",serif;
+      --mono:ui-monospace,SFMono-Regular,Consolas,monospace;
+    }
+    .app{
+      --head:"PingFang SC","Microsoft YaHei",serif;
+      --display:"PingFang SC","Microsoft YaHei",serif;
+      --wenkai:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+      --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",system-ui,sans-serif;
+      --mono:ui-monospace,Consolas,"SF Mono",Menlo,monospace;
+    }
+    .app *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}
+    .intro .theme-panel,.intro .theme-card,.intro .auth-panel{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}
+    .app .glass,.app .composer,.app .msg .bubble,.app .p-card,.app .s-card,
+    .app .wx,.app .mem,.app .mp,.app .td,.app .news,.app .duo,.app .side-right>*{
+      background-color:rgba(255,248,240,.17)!important;
+    }
+    .app .logo-name,.app h1,.app .h-hero h1,.app .p-head h1,.app .s-head h1,
+    .app .auth-logo,.app .hero h1{font-family:"PingFang SC","Microsoft YaHei",sans-serif!important;}
+    .app .composer{padding-bottom:12px;}
+    .app .composer .send{width:44px;height:44px;}
+    .app .chip,.app .icon,.app .mp-btn,.app .s-nav button,.app .s-styles button,
+    .app .s-chips button,.app .td-add{min-height:44px;min-width:44px;}
+    .app input,.app textarea{font-size:16px!important;}
+    .app .h-hero{padding-bottom:calc(76px + env(safe-area-inset-bottom));}
+    .app .p-wrap{padding-bottom:calc(84px + env(safe-area-inset-bottom));}
+    .app .s-wrap{padding-bottom:calc(84px + env(safe-area-inset-bottom));}
+    @media (hover:none){
+      .app .p-card:hover,.app .theme-card:hover,.app .chip:hover{transform:none;}
+    }
+    .m-nav{
+      display:flex;position:fixed;left:12px;right:12px;bottom:calc(8px + env(safe-area-inset-bottom));
+      z-index:40;height:56px;padding:6px;gap:4px;align-items:center;border-radius:18px;
+      background:rgba(30,26,24,.62);box-shadow:0 10px 30px rgba(0,0,0,.22);
+    }
+    .m-nav button{flex:1;height:44px;border:0;border-radius:12px;background:transparent;
+      color:rgba(255,255,255,.68);font-family:var(--wenkai);font-size:12px;letter-spacing:.04em;}
+    .m-nav button.on{background:rgba(255,255,255,.18);color:#fff;}
+    .app .side-right.m-open{
+      display:flex;position:fixed;left:12px;right:12px;top:auto;
+      bottom:calc(72px + env(safe-area-inset-bottom));width:auto;max-height:52dvh;overflow-y:auto;
+      z-index:39;padding:10px;border-radius:18px;background:rgba(30,26,24,.78);
+    }
+  }
 </style>
 </head>
 <body>
@@ -1690,19 +1738,19 @@
     <h2 class="theme-title">选择主题</h2>
     <div class="theme-grid">
       <button class="theme-card is-active" data-theme="rose">
-        <span class="theme-thumb" style="background-image:url('wallpaper.jpg')"></span>
+        <span class="theme-thumb" style="background-image:url('img/thumb-wallpaper.jpg')"></span>
         <span class="theme-meta"><b>冰点玫瑰</b><i>FROZEN ROSE</i></span>
       </button>
       <button class="theme-card" data-theme="blue">
-        <span class="theme-thumb" style="background-image:url('img/theme-blue-intro.jpg?v=2')"></span>
+        <span class="theme-thumb" style="background-image:url('img/thumb-blue-intro.jpg')"></span>
         <span class="theme-meta"><b>蓝调蝴蝶</b><i>BLUE BUTTERFLY</i></span>
       </button>
       <button class="theme-card" data-theme="snow">
-        <span class="theme-thumb" style="background-image:url('img/theme-snow-intro.jpg')"></span>
+        <span class="theme-thumb" style="background-image:url('img/thumb-snow-intro.jpg')"></span>
         <span class="theme-meta"><b>雪山圆月</b><i>SNOW MOON</i></span>
       </button>
       <button class="theme-card" data-theme="gleam">
-        <span class="theme-thumb" style="background-image:url('img/theme-gleam.jpg')"></span>
+        <span class="theme-thumb" style="background-image:url('img/thumb-gleam.jpg')"></span>
         <span class="theme-meta"><b>浮光游鳞</b><i>GLEAMING SCALES</i></span>
       </button>
     </div>
@@ -1769,6 +1817,13 @@
       </div>
     </nav>
 
+    <nav class="m-nav" id="mNav">
+      <button type="button" data-nav="chat" class="on">Chat</button>
+      <button type="button" data-nav="personal">Personal</button>
+      <button type="button" data-nav="settings">Settings</button>
+      <button type="button" data-nav="panels">面板</button>
+    </nav>
+
     <aside class="wx" id="wxPanel" aria-live="polite">
       <div class="wx-head">
         <span class="wx-city" id="wxCity">--</span>
@@ -1801,7 +1856,7 @@
       
         <aside class="mp" id="mpPanel">
           <audio id="mpAudio" preload="metadata"></audio>
-          <div class="mp-cover"><img src="img/butterfly.jpg" alt=""></div>
+          <div class="mp-cover"><img src="img/thumb-butterfly.jpg" alt=""></div>
           <div class="mp-body">
             <div class="mp-line">
               <span class="mp-title" id="mpTitle">Nobody Gets Me</span>
@@ -2186,7 +2241,7 @@
               <div class="ver">版本 v1.0.0 ♡</div>
               <button class="s-logout" id="sLogout" type="button">退出登录</button>
             </div>
-            <img src="img/rose-window.jpg" alt="">
+            <img src="img/thumb-rose-window.jpg" alt="">
           </article>
         </main>
 
@@ -2547,6 +2602,12 @@
   var card = document.getElementById('wall');
   var canvas = document.getElementById('liquid');
   if (!canvas || !window.LiquidBackground) {
+    if (card) card.classList.add('no-gl');
+    return;
+  }
+
+  /* 移动端轻量模式：跳过 WebGL 液态效果，改用静态壁纸 */
+  if (window.matchMedia && window.matchMedia('(max-width: 760px)').matches) {
     if (card) card.classList.add('no-gl');
     return;
   }
@@ -4470,6 +4531,36 @@
     openSettings();
     moveNavUnderline();
   });
+
+  /* 移动端底部导航 */
+  var mNav = document.getElementById('mNav');
+  if (mNav) {
+    var mBtns = mNav.querySelectorAll('button');
+    var sideRight = document.querySelector('.app .side-right');
+    function setMNav(name) {
+      Array.prototype.forEach.call(mBtns, function (b) {
+        b.classList.toggle('on', b.getAttribute('data-nav') === name);
+      });
+    }
+    Array.prototype.forEach.call(mBtns, function (b) {
+      b.addEventListener('click', function () {
+        var v = b.getAttribute('data-nav');
+        if (sideRight) sideRight.classList.remove('m-open');
+        if (v === 'chat') {
+          if (navChat) navChat.click();
+          setMNav('chat');
+        } else if (v === 'personal') {
+          if (navPersonal) navPersonal.click();
+          setMNav('personal');
+        } else if (v === 'settings') {
+          if (navSettings) navSettings.click();
+          setMNav('settings');
+        } else if (v === 'panels') {
+          if (sideRight) sideRight.classList.toggle('m-open');
+        }
+      });
+    });
+  }
   moveNavUnderline();
   var backEl = document.getElementById('back');
   if (backEl) backEl.addEventListener('click', function () { closePersonal(); closeSettings(); });
