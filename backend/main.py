@@ -167,6 +167,10 @@ _core.SYSTEM_PROMPT = _core.SYSTEM_PROMPT + (
     "具体日期必须换算成 YYYY-MM-DD 填进 due；用户说了具体几点就写成 YYYY-MM-DD HH:MM。"
     "\n12. 提到待办时只引用「未完成」的；已完成、已过期的旧待办一律不要主动提起；"
     "截止时间只按 todo_list 返回的内容说，不要自己推测或编造。"
+    "\n13. 你具备邮件定时提醒能力：用户说「几点提醒我做某事」时，用 todo_add 记一条待办，"
+    "due 写成 YYYY-MM-DD HH:MM（必须把「两分钟后/明天下午三点」换算成具体时间）；"
+    "到点后系统会自动通过用户绑定的邮箱发提醒，并在 App 内生成通知。"
+    "不要说你没有发邮件或定时提醒的能力；如果用户没配邮箱，提醒会出现在 App 内。"
 )
 _todo.TODO_DETECT_PROMPT = _todo.TODO_DETECT_PROMPT.replace(
     '"title": "待办标题"',
