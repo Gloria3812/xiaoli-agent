@@ -18,7 +18,7 @@ A self-hosted personal AI companion with a glass-morphism web UI, streaming chat
 - **User understanding** — a 9-dimension profile (identity, communication, emotions, taste, relationships, work, rhythm, vulnerabilities, relationship with the assistant) derived from memories and recent chats, with per-dimension evidence and gaps.
 - **Emotion forecast** — per-day sentiment scores for the last 7 days plus a short, specific observation.
 - **Interest universe** — free-form tags mapped into 10 interest categories, weighted by recency (90-day half-life) and filtered by a confidence threshold.
-- **Themes** — three built-in visual themes plus user-created themes (intro image + main image).
+- **Themes** — two built-in visual themes (Frozen Rose, Gleaming Scales) plus user-created themes (intro image + main image).
 - **Multi-user (phase 1)** — register/login, PBKDF2 password hashing, HttpOnly session cookies, and fully separated per-user data directories (sessions, memory, todos, settings, profile/persona, uploads, knowledge, caches). Each user can configure their own API key and SMTP mailbox.
 
 ## Architecture

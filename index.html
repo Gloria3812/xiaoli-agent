@@ -54,8 +54,6 @@
     --ease:cubic-bezier(.22,.61,.36,1);
     --main-bg:url("img/home-tulips.png");
   }
-  html[data-theme="blue"]{--main-bg:url("img/theme-blue-main.jpg");}
-  html[data-theme="snow"]{--main-bg:url("img/theme-snow-main.jpg");}
   html[data-theme="gleam"]{--main-bg:url("img/theme-gleam.jpg");}
   *{box-sizing:border-box;}
   html,body{height:100%;margin:0;}
@@ -1024,19 +1022,6 @@
     .theme-grid{flex-direction:column;}
     .theme-thumb{height:96px;}
   }
-  /* 蓝调蝴蝶主题的冷色调覆盖 */
-  html[data-theme="blue"] .app .veil-ivory,
-  html[data-theme="snow"] .app .veil-ivory{
-    background:linear-gradient(180deg,rgba(226,238,248,.12) 0%,rgba(220,234,246,.05) 45%,rgba(214,230,244,.03) 100%);
-  }
-  html[data-theme="blue"] .app .bg::after,
-  html[data-theme="snow"] .app .bg::after{
-    background:
-      radial-gradient(120% 85% at 16% 10%, rgba(225,238,250,.16) 0%, rgba(225,238,250,0) 42%),
-      linear-gradient(180deg, rgba(18,26,40,.18) 0%, rgba(18,26,40,0) 30%),
-      linear-gradient(160deg, rgba(20,30,46,.05) 0%, rgba(14,22,36,.34) 100%),
-      radial-gradient(95% 80% at 50% 40%, rgba(12,18,30,0) 44%, rgba(12,18,30,.28) 100%);
-  }
   /* ================= 对话日历 ================= */
   .app .logo-date{cursor:pointer;}
   .app .cal-modal{
@@ -1205,22 +1190,6 @@
   @media (prefers-reduced-motion: reduce){
     .app .t-spin,.app .trace-wave span{animation:none;}
     .app .t-check path{animation:none;stroke-dashoffset:0;}
-  }
-  /* ===== 冷色主题：只补背景金色光晕，不动文字/控件颜色 ===== */
-  html[data-theme="blue"] .app .veil-ivory,
-  html[data-theme="snow"] .app .veil-ivory{
-    background:
-      radial-gradient(80% 60% at 78% 8%, rgba(255,214,150,.16) 0%, rgba(255,214,150,0) 62%),
-      linear-gradient(180deg, rgba(255,242,224,.10) 0%, rgba(228,236,246,.05) 45%, rgba(220,232,244,.03) 100%);
-  }
-  html[data-theme="blue"] .app .bg::after,
-  html[data-theme="snow"] .app .bg::after{
-    background:
-      radial-gradient(70% 55% at 76% 10%, rgba(255,206,140,.22) 0%, rgba(255,206,140,0) 62%),
-      radial-gradient(120% 85% at 16% 10%, rgba(225,238,250,.14) 0%, rgba(225,238,250,0) 42%),
-      linear-gradient(180deg, rgba(18,26,40,.16) 0%, rgba(18,26,40,0) 30%),
-      linear-gradient(160deg, rgba(20,30,46,.04) 0%, rgba(14,22,36,.30) 100%),
-      radial-gradient(95% 80% at 50% 40%, rgba(12,18,30,0) 44%, rgba(12,18,30,.26) 100%);
   }
   /* 浮光游鳞：墨绿水面 + 右上金色阳光 */
   html[data-theme="gleam"] body{background:#0d2a24;}
@@ -2388,7 +2357,7 @@
   /* ---------- 主题 ---------- */
   var THEME_KEY = 'xl-theme';
   function applyTheme(name) {
-    name = (name === 'blue' || name === 'snow' || name === 'gleam') ? name : 'rose';
+    name = (name === 'gleam') ? name : 'rose';
     document.documentElement.style.removeProperty('--main-bg');
     document.documentElement.setAttribute('data-theme', name);
     try { localStorage.setItem(THEME_KEY, name); } catch (e) {}
@@ -2397,9 +2366,7 @@
       cards[i].classList.toggle('is-active', cards[i].getAttribute('data-theme') === name);
     }
     var wall = document.getElementById('wall');
-    var intro = name === 'blue' ? 'img/theme-blue-intro.jpg?v=2'
-      : name === 'snow' ? 'img/theme-snow-intro.jpg'
-      : name === 'gleam' ? 'img/theme-gleam.jpg' : '';
+    var intro = name === 'gleam' ? 'img/theme-gleam.jpg' : '';
     if (wall) wall.style.backgroundImage = intro ? 'url("' + intro + '")' : '';
     var liquid = window.__liquidApp;
     if (liquid && liquid.loadImage) {
@@ -2663,9 +2630,7 @@
   app.loadImage(WALL_SRC);
   var __savedTheme = null;
   try { __savedTheme = localStorage.getItem('xl-theme'); } catch (e) {}
-  if (__savedTheme === 'blue') app.loadImage('img/theme-blue-intro.jpg?v=2');
-  else if (__savedTheme === 'snow') app.loadImage('img/theme-snow-intro.jpg');
-  else if (__savedTheme === 'gleam') app.loadImage('img/theme-gleam.jpg');
+  if (__savedTheme === 'gleam') app.loadImage('img/theme-gleam.jpg');
   else if (__savedTheme && __savedTheme.indexOf('custom:') === 0) {
     try {
       var __ct = JSON.parse(localStorage.getItem('xl-custom-theme') || 'null');
