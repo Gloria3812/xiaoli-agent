@@ -725,6 +725,18 @@
   .app .news-empty{font-family:var(--wenkai);font-size:12px;color:rgba(255,255,255,.45);}
   .app .td-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;}
   .app .td-title{font-family:var(--wenkai);font-size:15px;letter-spacing:.08em;}
+  .app .td-add{margin-left:auto;width:22px;height:22px;border:0;border-radius:50%;cursor:pointer;
+    background:rgba(255,255,255,.12);color:#fff;font-size:14px;line-height:1;display:grid;place-items:center;}
+  .app .td-add:hover{background:rgba(255,255,255,.22);}
+  .app .td-form{display:none;flex-direction:column;gap:6px;margin:10px 0 6px;padding:10px;
+    border-radius:12px;background:rgba(255,255,255,.08);}
+  .app .td-form.open{display:flex;}
+  .app .td-form input{border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);
+    color:#fff;border-radius:8px;padding:6px 9px;font-family:var(--wenkai);font-size:12px;outline:none;}
+  .app .td-form-row{display:flex;gap:8px;}
+  .app .td-form-row button{flex:1;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.10);
+    color:rgba(255,255,255,.85);border-radius:999px;padding:5px 10px;font-family:var(--wenkai);font-size:11.5px;cursor:pointer;}
+  .app .td-form-row button[type="submit"]{background:rgba(255,255,255,.85);color:#5a3a42;border-color:transparent;}
   .app .td-k{font-family:"JetBrains Mono",Consolas,monospace;font-size:8.5px;letter-spacing:.24em;color:rgba(255,255,255,.55);}
   .app .td-list{margin-top:12px;display:flex;flex-direction:column;gap:6px;max-height:300px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent;}
   .app .td-list::-webkit-scrollbar{width:4px;}
@@ -1544,6 +1556,7 @@
     <form id="authForm" autocomplete="on">
       <input id="authUser" placeholder="用户名" autocomplete="username" maxlength="24">
       <input id="authPass" type="password" placeholder="密码" autocomplete="current-password" maxlength="64">
+      <input id="authInvite" type="text" placeholder="邀请码（注册需要）" style="display:none" maxlength="64">
       <div class="auth-err" id="authErr"></div>
       <div class="auth-row">
         <button type="submit" id="authSubmit">登录</button>
@@ -1562,6 +1575,7 @@
   var form = document.getElementById('authForm');
   var userEl = document.getElementById('authUser');
   var passEl = document.getElementById('authPass');
+  var inviteEl = document.getElementById('authInvite');
   var errEl = document.getElementById('authErr');
   var submitEl = document.getElementById('authSubmit');
   var modeEl = document.getElementById('authMode');
@@ -1585,8 +1599,9 @@
     submitEl.textContent = reg ? '注册并登录' : '登录';
     modeEl.textContent = reg ? '已有账号？去登录' : '注册新账号';
     titleEl.textContent = reg ? '注册小璃' : '登录小璃';
+    if (inviteEl) inviteEl.style.display = reg ? '' : 'none';
     noteEl.textContent = reg
-      ? '第一个注册的账号会继承本机已有数据；之后的账号是全新的空空间。'
+      ? '注册需要邀请码；每个账号的空间彼此独立。'
       : '登录后，她才会记住你。';
     errEl.textContent = '';
   }
@@ -1643,7 +1658,11 @@
     fetch(isRegister ? '/api/register' : '/api/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: u, password: p })
+      body: JSON.stringify({
+        username: u,
+        password: p,
+        invite: inviteEl ? inviteEl.value.trim() : ''
+      })
     }).then(function (r) {
       return r.json().then(function (d) { return { ok: r.ok, d: d }; });
     }).then(function (x) {
@@ -1808,7 +1827,16 @@
         <div class="td-head">
           <span class="td-title">待办</span>
           <span class="td-k">TODO</span>
+          <button class="td-add" id="tdAddBtn" type="button" aria-label="添加待办">＋</button>
         </div>
+        <form class="td-form" id="tdForm">
+          <input id="tdTitle" placeholder="待办事项" maxlength="100">
+          <input id="tdDue" type="datetime-local">
+          <div class="td-form-row">
+            <button type="submit">添加</button>
+            <button type="button" id="tdCancel">取消</button>
+          </div>
+        </form>
         <div class="td-list" id="tdList">
           <div class="td-empty">暂无待办</div>
         </div>
@@ -2163,6 +2191,20 @@
         </main>
 
         <section class="s-config" id="s-config">
+          <article class="s-card">
+            <div class="s-h"><span class="ico">⚿</span>账号安全</div>
+            <div class="s-sub">修改密码后所有设备会退出登录；忘记密码需要在服务器上重置</div>
+            <div class="s-email-grid">
+              <label class="s-field">当前密码<input id="sPwOld" type="password" autocomplete="current-password"></label>
+              <label class="s-field">新密码<input id="sPwNew" type="password" autocomplete="new-password" placeholder="至少 4 位"></label>
+            </div>
+            <div class="s-email-actions">
+              <button id="sPwSave">修改密码</button>
+              <button id="sLogoutAll">退出所有设备</button>
+              <span class="s-email-status" id="sPwStatus"></span>
+            </div>
+          </article>
+
           <article class="s-card">
             <div class="s-h"><span class="ico">⚙</span>API 配置</div>
             <div class="s-sub">兼容 OpenAI 接口的服务都可以填；密钥只保存不回显，留空表示不修改</div>
@@ -3344,13 +3386,17 @@
   /* 右侧待办面板 */
   function dueLabel(due) {
     if (!due) return '待安排';
-    var d = new Date(String(due).slice(0, 10) + 'T00:00:00');
+    var s = String(due).replace('T', ' ');
+    var hasTime = s.length >= 16;
+    var d = new Date(s.slice(0, 10) + 'T00:00:00');
     if (isNaN(d.getTime())) return due;
     var now = new Date();
     var t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     var diff = Math.round((d - t0) / 86400000);
     if (diff < 0) return '已过期';
-    return (d.getMonth() + 1) + '/' + d.getDate();
+    var txt = (d.getMonth() + 1) + '/' + d.getDate();
+    if (hasTime) txt += ' ' + s.slice(11, 16);
+    return txt;
   }
   async function loadNews() {
     var list = document.getElementById('newsList');
@@ -3443,6 +3489,38 @@
       loadTodos();
     } catch (e) {}
   }
+  /* 手动添加待办（可带具体时间） */
+  var tdAddBtn = document.getElementById('tdAddBtn');
+  var tdForm = document.getElementById('tdForm');
+  var tdTitle = document.getElementById('tdTitle');
+  var tdDue = document.getElementById('tdDue');
+  var tdCancel = document.getElementById('tdCancel');
+  if (tdAddBtn) tdAddBtn.addEventListener('click', function () {
+    if (!tdForm) return;
+    tdForm.classList.toggle('open');
+    if (tdForm.classList.contains('open') && tdTitle) tdTitle.focus();
+  });
+  if (tdCancel) tdCancel.addEventListener('click', function () {
+    if (tdForm) tdForm.classList.remove('open');
+  });
+  if (tdForm) tdForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var title = tdTitle ? tdTitle.value.trim() : '';
+    if (!title) { if (tdTitle) tdTitle.focus(); return; }
+    var due = tdDue ? tdDue.value : '';
+    fetch('/api/todos/add', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: title, due: due })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      if (d && d.ok) {
+        tdTitle.value = '';
+        if (tdDue) tdDue.value = '';
+        tdForm.classList.remove('open');
+        loadTodos();
+      }
+    }).catch(function () {});
+  });
   /* 待办完成统计：按截止日期分组，柱高=数量，内部亮色=完成比例 */
   function renderChart(items) {
     var el = document.getElementById('bxChart');
@@ -3840,6 +3918,44 @@
     }
     loadApiSettings();
     window.__reloadApiSettings = loadApiSettings;
+
+    /* 账号安全 */
+    var pwOld = document.getElementById('sPwOld');
+    var pwNew = document.getElementById('sPwNew');
+    var pwStatus = document.getElementById('sPwStatus');
+    var pwSave = document.getElementById('sPwSave');
+    var logoutAllBtn = document.getElementById('sLogoutAll');
+    function setPwStatus(t) { if (pwStatus) pwStatus.textContent = t || ''; }
+    if (pwSave) pwSave.addEventListener('click', function () {
+      var oldPw = pwOld ? pwOld.value : '';
+      var newPw = pwNew ? pwNew.value : '';
+      if (!oldPw || !newPw) { setPwStatus('当前密码和新密码都要填'); return; }
+      pwSave.disabled = true;
+      setPwStatus('修改中…');
+      fetch('/api/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ old: oldPw, new: newPw })
+      }).then(function (r) {
+        return r.json().then(function (d) { return { ok: r.ok, d: d }; });
+      }).then(function (x) {
+        pwSave.disabled = false;
+        if (x.ok) {
+          setPwStatus('已修改，请用新密码重新登录');
+          setTimeout(function () { location.reload(); }, 1200);
+        } else {
+          setPwStatus((x.d && x.d.error) || '修改失败');
+        }
+      }).catch(function () {
+        pwSave.disabled = false;
+        setPwStatus('修改失败');
+      });
+    });
+    if (logoutAllBtn) logoutAllBtn.addEventListener('click', function () {
+      fetch('/api/logout-all', { method: 'POST' }).then(function () {
+        location.reload();
+      }).catch(function () { location.reload(); });
+    });
     if (aSave) aSave.addEventListener('click', function () {
       aSave.disabled = true;
       setApiStatus('保存中…');

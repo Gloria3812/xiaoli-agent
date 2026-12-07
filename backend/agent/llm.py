@@ -17,8 +17,9 @@ from .config import DS_API_KEY, DS_BASE_URL, DS_MODEL
 class LLM:
     def __init__(self, api_key=DS_API_KEY, base_url=DS_BASE_URL, model=DS_MODEL):
         self.model = model
-        # 用 OpenAI 官方 SDK 的客户端，但地址指向 DeepSeek
-        self.client = OpenAI(api_key=api_key, base_url=base_url)
+        # 用 OpenAI 官方 SDK 的客户端，但地址指向 DeepSeek。
+        # 允许没有服务器级 key：用户可以在设置里填自己的，占位串只为让 SDK 能初始化。
+        self.client = OpenAI(api_key=api_key or "sk-not-configured", base_url=base_url)
 
     def chat(self, messages: list, tools: list = None, temperature: float = 0.7):
         """非流式调用：一次拿回完整回复。

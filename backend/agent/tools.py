@@ -112,7 +112,7 @@ TOOL_DEFS = [
         "description": "添加一条待办事项。用户说要做某件事、或提到截止日期时，用它记下来。",
         "parameters": {"type": "object", "properties": {
             "title": {"type": "string", "description": "待办标题，如 '交作业'"},
-            "due": {"type": "string", "description": "截止日期，YYYY-MM-DD 格式，没有则留空"},
+            "due": {"type": "string", "description": "截止时间：YYYY-MM-DD，或用户说了具体时间时用 YYYY-MM-DD HH:MM；没有则留空"},
         }, "required": ["title"]},
     }},
     {"type": "function", "function": {

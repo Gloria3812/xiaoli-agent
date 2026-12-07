@@ -1,0 +1,5 @@
+# 把 your-domain.com 换成你自己的域名
+# 备案通过、DNS 指向服务器后，执行 `sudo systemctl reload caddy` 即可自动签发 HTTPS
+your-domain.com {
+    reverse_proxy 127.0.0.1:8000
+}

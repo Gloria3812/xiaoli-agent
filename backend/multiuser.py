@@ -157,14 +157,22 @@ class UserManager:
             self._save()
 
     # ---------- 账号 ----------
-    def register(self, username: str, password: str):
+    def register(self, username: str, password: str, invite: str = ""):
         username = (username or "").strip()
         if len(username) < 2 or len(username) > 24:
             return None, "用户名需要 2-24 个字符"
         if len(password or "") < 4:
             return None, "密码至少 4 位"
+        invite_code = os.environ.get("XIAOLI_INVITE_CODE", "").strip()
         with self.lock:
-            for u in self.data.get("users", {}).values():
+            users = self.data.get("users", {})
+            # 第一个账号总是允许（初始化管理员）；之后必须匹配邀请码
+            if users:
+                if not invite_code:
+                    return None, "注册已关闭：请在服务器 .env 配置 XIAOLI_INVITE_CODE"
+                if (invite or "").strip() != invite_code:
+                    return None, "邀请码不对"
+            for u in users.values():
                 if u.get("username") == username:
                     return None, "用户名已存在"
             uid = secrets.token_hex(6)
@@ -184,9 +192,40 @@ class UserManager:
             self._save()
         return uid, ""
 
+    def verify_password(self, uid: str, password: str) -> bool:
+        u = self.data.get("users", {}).get(uid)
+        if not u:
+            return False
+        return hmac.compare_digest(_hash_password(password, u["salt"]), u["hash"])
+
+    def change_password(self, uid: str, old: str, new: str):
+        with self.lock:
+            if not self.verify_password(uid, old):
+                return False, "原密码不对"
+            if len(new or "") < 4:
+                return False, "新密码至少 4 位"
+            u = self.data["users"][uid]
+            salt = secrets.token_hex(16)
+            u["salt"] = salt
+            u["hash"] = _hash_password(new, salt)
+            # 改密后所有设备下线
+            tokens = self.data.setdefault("tokens", {})
+            for t in [k for k, v in tokens.items() if v.get("uid") == uid]:
+                tokens.pop(t, None)
+            self._save()
+        return True, ""
+
+    def logout_all(self, uid: str):
+        with self.lock:
+            tokens = self.data.setdefault("tokens", {})
+            for t in [k for k, v in tokens.items() if v.get("uid") == uid]:
+                tokens.pop(t, None)
+            self._save()
+
     def login(self, username: str, password: str):
         username = (username or "").strip()
         with self.lock:
+            self._clean_tokens()
             for uid, u in self.data.get("users", {}).items():
                 if u.get("username") == username:
                     if hmac.compare_digest(_hash_password(password, u["salt"]), u["hash"]):

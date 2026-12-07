@@ -90,18 +90,47 @@ tar czf xiaoli-backup-$(date +%F).tar.gz backend/data custom-themes
 4. 备案通过后：
    - 域名 A 记录指向服务器公网 IP；
    - 防火墙放行 80、443；
-   - 用 Caddy 或 Nginx 反向代理到 `127.0.0.1:8000` 并自动签发 HTTPS。
+   - 安装 Caddy：
 
-Caddy 示例（安装 Caddy 后，把 `your-domain.com` 换成你的域名）：
-
-```caddyfile
-your-domain.com {
-    reverse_proxy 127.0.0.1:8000
-}
+```bash
+sudo apt install -y debian-keyring debian-archive-keyring apt-transport-https curl
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo tee /etc/apt/sources.list.d/caddy-stable.list
+sudo apt update
+sudo apt install -y caddy
 ```
 
-## 9. 注意
+   - 把仓库里的 `Caddyfile` 复制到 `/etc/caddy/Caddyfile`，把域名换成你的，然后：
 
-- 公网开放注册意味着陌生人也能注册并占用资源；只给朋友用的话，把 URL 私下发即可，后续可以加邀请码。
-- 当前登录 Cookie 未开启 `Secure`，正式挂域名并上 HTTPS 后建议在代码里补上。
-- 定时推送/监控在第二阶段；现在不会自动发邮件。
+```bash
+sudo systemctl reload caddy
+```
+
+   - 打开 `https://你的域名`，确认证书生效；
+   - 在服务器 `backend/.env` 里加一行并重启，让 Cookie 只走 HTTPS：
+
+```bash
+echo 'XIAOLI_SECURE_COOKIE=1' >> /home/admin/xiaoli-agent/backend/.env
+sudo systemctl restart xiaoli
+```
+
+## 9. 注册与登录安全
+
+- **邀请码**：服务器已有账号后，注册默认关闭。在 `backend/.env` 里加：
+
+```bash
+echo 'XIAOLI_INVITE_CODE=你自己定的一串邀请码' >> /home/admin/xiaoli-agent/backend/.env
+sudo systemctl restart xiaoli
+```
+
+  然后把邀请码发给朋友；注册页会多出一个邀请码输入框。想关闭注册就删掉这行或留空并重启。
+
+- 登录失败 10 分钟内超过 5 次会被临时限制；
+- Settings → 功能配置 里可以「修改密码」和「退出所有设备」；
+- 忘记密码没有邮件找回，需要在服务器上重置（见 `scripts/reset_password.py`，如果没有可让维护者补）。
+
+## 10. 注意
+
+- 公网开放注册意味着陌生人也能注册并占用资源；请配置邀请码，或把 URL 私下发。
+- 正式挂域名并上 HTTPS 后，务必设置 `XIAOLI_SECURE_COOKIE=1`。
+- 定时资讯/晚安/待办提醒已按用户开启；每个用户需要在「功能配置」里填自己的 SMTP 才能收邮件。

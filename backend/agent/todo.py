@@ -33,7 +33,7 @@ TODO_DETECT_PROMPT = """你是一个待办事项检测助手。分析下面的�
 {{
   "has_todo": true | false,
   "todos": [
-    {{"title": "待办标题", "due": "截止日期(YYYY-MM-DD，没有则为空字符串)"}}
+    {{"title": "待办标题", "due": "截止时间(YYYY-MM-DD；用户说了具体几点就写 YYYY-MM-DD HH:MM；没有则为空字符串)"}}
   ],
   "reason": "判断原因"
 }}

@@ -23,6 +23,7 @@ import asyncio
 import base64
 import io
 import json
+import os
 import re
 import sys
 import threading
@@ -163,14 +164,14 @@ def _save(path: Path, obj):
 # ------------------------------------------------------------
 _core.SYSTEM_PROMPT = _core.SYSTEM_PROMPT + (
     "\n11. 记录待办时：标题只写事情本身，不要出现「今天/明天/后天/昨天/下周」等相对时间词；"
-    "具体日期必须换算成 YYYY-MM-DD 填进 due 字段。"
+    "具体日期必须换算成 YYYY-MM-DD 填进 due；用户说了具体几点就写成 YYYY-MM-DD HH:MM。"
     "\n12. 提到待办时只引用「未完成」的；已完成、已过期的旧待办一律不要主动提起；"
     "截止时间只按 todo_list 返回的内容说，不要自己推测或编造。"
 )
 _todo.TODO_DETECT_PROMPT = _todo.TODO_DETECT_PROMPT.replace(
     '"title": "待办标题"',
     '"title": "待办标题（只写事情，不含相对时间词）"',
-) + "\n\n补充规则：title 里不要出现今天/明天/后天/昨天/下周等相对词；日期一律换算成具体 YYYY-MM-DD 放进 due。"
+) + "\n\n补充规则：title 里不要出现今天/明天/后天/昨天/下周等相对词；日期一律换算成具体 YYYY-MM-DD 放进 due；用户说了具体时间就写成 YYYY-MM-DD HH:MM。"
 
 _REL_WORDS = ("大后天", "后天", "明天", "今天", "昨天", "前天", "下周", "本周", "这周")
 
@@ -196,6 +197,7 @@ def _todo_add(title: str, due: str = "") -> str:
             if x.get("title") == t and not x.get("done"):
                 if due and x.get("due") != due:
                     x["due"] = due
+                    x.pop("reminded_at", None)
                     _tools._save_todos(todos)
                     return "✅ 已更新待办截止日期：%s（%s）" % (t, due)
                 return "待办已存在，无需重复添加：%s" % t
@@ -837,9 +839,66 @@ def _run_push(kind: str, force: bool = False):
             print(f"⚠️ {kind} push failed for {uid}: {e}")
 
 
+def _parse_due(due):
+    s = str(due or "").strip().replace("T", " ")
+    if not s:
+        return None
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
+        try:
+            dt = datetime.strptime(s, fmt)
+            if fmt == "%Y-%m-%d":
+                dt = dt.replace(hour=9, minute=0)
+            return dt
+        except Exception:
+            continue
+    return None
+
+
+def _send_todo_reminder(ctx: UserContext, todo: dict):
+    title = str(todo.get("title") or "待办")
+    due = str(todo.get("due") or "")
+    body = f"到时间了：**{title}**\n\n截止时间：{due}\n\n做完了记得在右侧待办面板勾掉。"
+    ctx.inbox.push("reminder", "待办提醒 · " + title, body)
+    _emailer.send_email(
+        "小璃 · 待办提醒：" + title,
+        _emailer.md_to_html(body),
+        ctx.settings,
+    )
+
+
+def _run_todo_reminders():
+    now = datetime.now()
+    for uid in list(users.data.get("users", {}).keys()):
+        try:
+            ctx = users.context(uid)
+            if not ctx:
+                continue
+            path = Path(ctx.todos_file)
+            todos = _load(path, [])
+            if not isinstance(todos, list):
+                continue
+            changed = False
+            for t in todos:
+                if t.get("done") or t.get("reminded_at"):
+                    continue
+                dt = _parse_due(t.get("due"))
+                if not dt or dt > now:
+                    continue
+                # 超过 24 小时的旧待办只标记，不补发，避免一次涌入
+                if (now - dt).total_seconds() <= 86400:
+                    _send_todo_reminder(ctx, t)
+                t["reminded_at"] = now.isoformat()[:19]
+                changed = True
+            if changed:
+                _save(path, todos)
+        except Exception as e:  # noqa: BLE001
+            print(f"⚠️ todo reminder failed for {uid}: {e}")
+
+
 def _push_loop():
     while True:
         try:
+            _run_todo_reminders()
             now = datetime.now()
             if (now.hour, now.minute) >= PUSH_NEWS_TIME:
                 _run_push("news")
@@ -1196,6 +1255,8 @@ def _bind_globals(ctx: UserContext) -> dict:
         "mem_kb": _memory.kb,
         "todo_llm": _todo.llm,
         "email_settings": _emailer.settings,
+        "llm_client": old_llm.client,
+        "llm_model": old_llm.model,
     }
     old_sessions.filepath = ctx.sessions_file
     old_sessions.sessions = {}
@@ -1236,6 +1297,8 @@ def _bind_globals(ctx: UserContext) -> dict:
     _memory.kb = ctx.kb
     _todo.llm = ctx.llm
     _emailer.settings = ctx.settings
+    old_llm.client = ctx.llm.client
+    old_llm.model = ctx.llm.model
     return saved
 
 
@@ -1271,12 +1334,44 @@ def _unbind_globals(saved: dict, ctx: UserContext):
     _memory.kb = saved["mem_kb"]
     _todo.llm = saved["todo_llm"]
     _emailer.settings = saved["email_settings"]
+    old_llm.client = saved["llm_client"]
+    old_llm.model = saved["llm_model"]
+
+
+_SECURE_COOKIE = os.environ.get("XIAOLI_SECURE_COOKIE", "").strip() == "1"
+_login_fails: dict = {}
+_login_fails_lock = threading.Lock()
+
+
+def _client_ip(request: Request) -> str:
+    xff = request.headers.get("x-forwarded-for", "")
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _rate_blocked(key: str) -> bool:
+    now = time.time()
+    with _login_fails_lock:
+        arr = [t for t in _login_fails.get(key, []) if now - t < 600]
+        _login_fails[key] = arr
+        return len(arr) >= 5
+
+
+def _rate_fail(key: str):
+    with _login_fails_lock:
+        _login_fails.setdefault(key, []).append(time.time())
+
+
+def _rate_clear(key: str):
+    with _login_fails_lock:
+        _login_fails.pop(key, None)
 
 
 def _set_auth_cookie(resp, token: str):
     resp.set_cookie(
         COOKIE_NAME, token, max_age=TOKEN_TTL, httponly=True,
-        samesite="lax", path="/",
+        samesite="lax", secure=_SECURE_COOKIE, path="/",
     )
     return resp
 
@@ -1289,7 +1384,8 @@ async def register(request: Request):
         return JSONResponse({"error": "请求体不是合法 JSON"}, status_code=400)
     username = str(body.get("username") or "").strip()
     password = str(body.get("password") or "")
-    uid, err = users.register(username, password)
+    invite = str(body.get("invite") or "").strip()
+    uid, err = users.register(username, password, invite)
     if not uid:
         return JSONResponse({"error": err}, status_code=400)
     token, err = users.login(username, password)
@@ -1307,11 +1403,40 @@ async def login(request: Request):
         return JSONResponse({"error": "请求体不是合法 JSON"}, status_code=400)
     username = str(body.get("username") or "").strip()
     password = str(body.get("password") or "")
+    key = _client_ip(request) + "|" + username
+    if _rate_blocked(key):
+        return JSONResponse({"error": "尝试次数过多，请 10 分钟后再试"}, status_code=429)
     token, err = users.login(username, password)
     if not token:
+        _rate_fail(key)
         return JSONResponse({"error": err or "登录失败"}, status_code=401)
+    _rate_clear(key)
     resp = JSONResponse({"ok": True, "username": username})
     return _set_auth_cookie(resp, token)
+
+
+@app.post("/api/password")
+async def change_password(request: Request, ctx: UserContext = Depends(require_ctx)):
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "请求体不是合法 JSON"}, status_code=400)
+    old = str(body.get("old") or "")
+    new = str(body.get("new") or "")
+    ok, err = users.change_password(ctx.uid, old, new)
+    if not ok:
+        return JSONResponse({"error": err}, status_code=400)
+    resp = JSONResponse({"ok": True})
+    resp.delete_cookie(COOKIE_NAME, path="/")
+    return resp
+
+
+@app.post("/api/logout-all")
+def logout_all(request: Request, ctx: UserContext = Depends(require_ctx)):
+    users.logout_all(ctx.uid)
+    resp = JSONResponse({"ok": True})
+    resp.delete_cookie(COOKIE_NAME, path="/")
+    return resp
 
 
 @app.post("/api/logout")
@@ -1625,6 +1750,32 @@ async def toggle_todo(request: Request, ctx: UserContext = Depends(require_ctx))
             _save_todos(todos)
             return {"ok": True, "item": t}
     return JSONResponse({"error": "找不到这条待办"}, status_code=404)
+
+
+@app.post("/api/todos/add")
+async def add_todo(request: Request, ctx: UserContext = Depends(require_ctx)):
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "请求体不是合法 JSON"}, status_code=400)
+    title = str(body.get("title") or "").strip()[:200]
+    due = str(body.get("due") or "").strip()[:19].replace("T", " ")
+    if not title:
+        return JSONResponse({"error": "待办内容不能为空"}, status_code=400)
+    if due and not _parse_due(due):
+        return JSONResponse({"error": "时间格式不对"}, status_code=400)
+    path = Path(ctx.todos_file)
+    todos = _load(path, [])
+    if not isinstance(todos, list):
+        todos = []
+    nid = max((int(t.get("id") or 0) for t in todos), default=0) + 1
+    item = {
+        "id": nid, "title": title, "due": due, "done": False,
+        "created_at": datetime.now().isoformat()[:19],
+    }
+    todos.append(item)
+    _save(path, todos)
+    return {"ok": True, "item": item}
 
 
 _weather_cache = {"data": None, "at": 0}
