@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="gleam">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -1102,6 +1102,70 @@
   .app .cal-foot button:hover{background:rgba(255,255,255,.26);}
   .app .cal-foot button.ghost{background:transparent;color:rgba(255,255,255,.66);}
   .app .cal-foot button.ghost:hover{background:rgba(255,255,255,.10);color:#fff;}
+  /* ================= 工作区 ================= */
+  .app .composer .ws-btn{
+    display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;padding:4px 8px;margin:-4px -4px;
+    border-radius:999px;cursor:pointer;font-family:inherit;font-size:11.5px;letter-spacing:.06em;
+    color:rgba(255,255,255,.66);transition:color .18s ease,background .18s ease;max-width:220px;
+  }
+  .app .composer .ws-btn:hover{color:#fff;background:rgba(255,255,255,.12);}
+  .app .composer .ws-btn svg{width:13px;height:13px;flex:none;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linejoin:round;}
+  .app .composer .ws-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .app .ws-modal{
+    position:fixed;inset:0;z-index:8;display:none;align-items:center;justify-content:center;
+    background:rgba(24,14,20,.26);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  }
+  .app .ws-modal.open{display:flex;}
+  .app .ws-panel{
+    width:min(460px,92vw);max-height:82dvh;overflow-y:auto;padding:20px 22px;border-radius:22px;color:#fff;
+    background:rgba(255,248,240,.18);border:1px solid rgba(255,255,255,.22);
+    backdrop-filter:blur(26px) saturate(130%);-webkit-backdrop-filter:blur(26px) saturate(130%);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 20px 60px rgba(40,15,22,.28);
+    scrollbar-width:none;
+  }
+  .app .ws-panel::-webkit-scrollbar{display:none;}
+  .app .ws-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;}
+  .app .ws-kicker{font-family:var(--mono);font-size:9px;letter-spacing:.28em;color:rgba(255,255,255,.55);}
+  .app .ws-title{font-family:var(--wenkai);font-size:20px;font-weight:500;margin:4px 0 0;letter-spacing:.04em;}
+  .app .ws-close{width:30px;height:30px;border-radius:50%;border:0;cursor:pointer;background:rgba(255,255,255,.10);color:#fff;font-size:15px;display:grid;place-items:center;}
+  .app .ws-close:hover{background:rgba(255,255,255,.22);}
+  .app .ws-sub{font-family:var(--wenkai);font-size:12px;color:rgba(255,255,255,.66);margin:10px 0 14px;line-height:1.6;}
+  .app .ws-name-row{display:flex;gap:8px;}
+  .app .ws-name-row input{
+    flex:1;min-width:0;height:38px;padding:0 14px;border-radius:12px;border:1px solid rgba(255,255,255,.22);
+    background:rgba(255,255,255,.10);color:#fff;font-family:var(--wenkai);font-size:13px;outline:none;
+  }
+  .app .ws-name-row input::placeholder{color:rgba(255,255,255,.45);}
+  .app .ws-name-row input:focus{border-color:rgba(255,255,255,.5);background:rgba(255,255,255,.14);}
+  .app .ws-name-row button{
+    height:38px;padding:0 18px;border-radius:12px;border:0;cursor:pointer;flex:none;
+    background:rgba(255,255,255,.22);color:#fff;font-family:var(--wenkai);font-size:13px;
+  }
+  .app .ws-name-row button:hover{background:rgba(255,255,255,.32);}
+  .app .ws-name-row button:disabled{opacity:.5;cursor:default;}
+  .app .ws-status{min-height:18px;margin:8px 2px 4px;font-family:var(--wenkai);font-size:11.5px;color:rgba(255,255,255,.75);}
+  .app .ws-files{display:flex;flex-direction:column;gap:6px;margin-top:6px;}
+  .app .ws-empty{font-family:var(--wenkai);font-size:12.5px;color:rgba(255,255,255,.55);padding:14px 2px;}
+  .app .ws-file{
+    display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;cursor:pointer;
+    background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.10);transition:background .16s ease;
+  }
+  .app .ws-file:hover{background:rgba(255,255,255,.16);}
+  .app .ws-file b{flex:1;min-width:0;font-family:var(--wenkai);font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .app .ws-file span{flex:none;font-family:"JetBrains Mono",Consolas,monospace;font-size:9.5px;color:rgba(255,255,255,.5);}
+  .app .ws-preview{margin-top:12px;border-radius:14px;border:1px solid rgba(255,255,255,.18);background:rgba(20,12,16,.30);overflow:hidden;}
+  .app .ws-preview-head{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.12);}
+  .app .ws-preview-head b{flex:1;min-width:0;font-family:var(--wenkai);font-size:12.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .app .ws-preview-head a,.app .ws-preview-head button{
+    flex:none;border:0;background:transparent;color:rgba(255,255,255,.75);font-family:var(--wenkai);font-size:11.5px;cursor:pointer;text-decoration:none;padding:4px 8px;border-radius:8px;
+  }
+  .app .ws-preview-head a:hover,.app .ws-preview-head button:hover{background:rgba(255,255,255,.14);color:#fff;}
+  .app .ws-preview pre{margin:0;padding:12px 14px;max-height:220px;overflow:auto;font-family:"JetBrains Mono",Consolas,monospace;font-size:11.5px;line-height:1.65;color:rgba(255,255,255,.86);white-space:pre-wrap;word-break:break-word;}
+  .app .ws-preview .ws-note{padding:14px;font-family:var(--wenkai);font-size:12px;color:rgba(255,255,255,.6);}
+  @media (max-width:760px){
+    .app .ws-panel{width:min(420px,92vw);padding:18px;max-height:78dvh;}
+    .app .composer .ws-btn{max-width:130px;padding:4px 6px;}
+  }
   /* 历史查看模式 */
   .app .hist-bar{
     display:flex;align-items:center;gap:12px;margin-bottom:14px;
@@ -1669,7 +1733,7 @@
     <form id="authForm" autocomplete="on">
       <input id="authUser" placeholder="用户名" autocomplete="username" maxlength="24">
       <input id="authPass" type="password" placeholder="密码" autocomplete="current-password" maxlength="64">
-      <input id="authInvite" type="text" placeholder="邀请码（注册需要）" style="display:none" maxlength="64">
+      <input id="authInvite" type="text" placeholder="邀请码（选填）" style="display:none" maxlength="64">
       <div class="auth-err" id="authErr"></div>
       <div class="auth-row">
         <button type="submit" id="authSubmit">登录</button>
@@ -1714,7 +1778,7 @@
     titleEl.textContent = reg ? '注册小璃' : '登录小璃';
     if (inviteEl) inviteEl.style.display = reg ? '' : 'none';
     noteEl.textContent = reg
-      ? '注册需要邀请码；每个账号的空间彼此独立。'
+      ? '填了邀请码可直接使用站长共享的 API；不填也能注册，但需要到「设置 → 功能配置」填写自己的 API Key。'
       : '登录后，她才会记住你。';
     errEl.textContent = '';
   }
@@ -1802,12 +1866,12 @@
     <div class="theme-kicker">APPEARANCE</div>
     <h2 class="theme-title">选择主题</h2>
     <div class="theme-list" id="themeList">
-      <div class="theme-row is-active" data-theme="rose" data-thumb="img/thumb-home-tulips.jpg" data-art="img/home-tulips.png?v=2" role="button" tabindex="0">
+      <div class="theme-row" data-theme="rose" data-thumb="img/thumb-home-tulips.jpg" data-art="img/home-tulips.png?v=2" role="button" tabindex="0">
         <span class="theme-art" style="background-image:url('img/thumb-home-tulips.jpg')"></span>
         <span class="theme-info"><b>冰点玫瑰</b><i>FROZEN ROSE</i></span>
         <span class="theme-more"><span>粉色油画郁金香 · 雨窗入场</span><em>点击切换</em></span>
       </div>
-      <div class="theme-row" data-theme="gleam" data-thumb="img/thumb-gleam.jpg" data-art="img/theme-gleam.jpg" role="button" tabindex="0">
+      <div class="theme-row is-active" data-theme="gleam" data-thumb="img/thumb-gleam.jpg" data-art="img/theme-gleam.jpg" role="button" tabindex="0">
         <span class="theme-art" style="background-image:url('img/thumb-gleam.jpg')"></span>
         <span class="theme-info"><b>浮光游鳞</b><i>GLEAMING SCALES</i></span>
         <span class="theme-more"><span>墨绿水面 · 金色浮光</span><em>点击切换</em></span>
@@ -1989,7 +2053,10 @@
             <svg viewBox="0 0 24 24"><path d="M21 12.5 12.5 21a5 5 0 0 1-7-7L14 5.5a3.5 3.5 0 0 1 5 5L10.5 19a2 2 0 0 1-3-3l8-8"/></svg>
           </button>
           <div class="right">
-            <span class="model">✦ 小璃 · 本地</span>
+            <button class="model ws-btn" id="wsBtn" type="button" title="查看 / 自定义工作区">
+              <svg viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.6l1.8 2h7.6A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5z"/></svg>
+              <span id="wsLabel">工作区</span>
+            </button>
             <button class="send" id="send" aria-label="发送">↑</button>
           </div>
         </div>
@@ -2013,6 +2080,34 @@
       <div class="cal-foot">
         <button id="calToday">回到今天</button>
         <button class="ghost" id="calBlank">预览空白开场</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 工作区 ============ -->
+  <div class="ws-modal" id="wsModal" aria-hidden="true">
+    <div class="ws-panel">
+      <div class="ws-head">
+        <div>
+          <div class="ws-kicker">WORKSPACE</div>
+          <div class="ws-title">工作区</div>
+        </div>
+        <button class="ws-close" id="wsClose" aria-label="关闭">×</button>
+      </div>
+      <div class="ws-sub">小璃创建和读取的文件都保存在当前工作区里；改名时原文件会跟着一起改名。</div>
+      <div class="ws-name-row">
+        <input id="wsName" maxlength="24" placeholder="工作区名称" autocomplete="off">
+        <button id="wsSave" type="button">保存名称</button>
+      </div>
+      <div class="ws-status" id="wsStatus"></div>
+      <div class="ws-files" id="wsFiles"><div class="ws-empty">还没有文件</div></div>
+      <div class="ws-preview" id="wsPreview" hidden>
+        <div class="ws-preview-head">
+          <b id="wsPreviewName"></b>
+          <a id="wsDownload" href="#" target="_blank" rel="noopener">下载</a>
+          <button id="wsPreviewClose" type="button">收起</button>
+        </div>
+        <div id="wsPreviewBody"></div>
       </div>
     </div>
   </div>
@@ -2311,7 +2406,7 @@
 
           <article class="s-card">
             <div class="s-h"><span class="ico">⚙</span>API 配置</div>
-            <div class="s-sub">兼容 OpenAI 接口的服务都可以填；密钥只保存不回显，留空表示不修改</div>
+            <div class="s-sub">兼容 OpenAI 接口的服务都可以填；密钥只保存不回显，留空表示不修改。没填邀请码注册的账号需要填写自己的 Key 才能对话</div>
             <div class="s-email-grid">
               <label class="s-field">接口地址<input id="sApiBase" type="text" placeholder="https://api.deepseek.com"></label>
               <label class="s-field">模型名<input id="sApiModel" type="text" placeholder="deepseek-chat"></label>
@@ -2352,7 +2447,7 @@
                 <span class="theme-info"><b>冰点玫瑰</b><i>FROZEN ROSE</i></span>
                 <span class="theme-more"><span>粉色油画郁金香 · 雨窗入场</span><em>点击切换</em></span>
               </div>
-              <div class="theme-row" data-theme="gleam" data-thumb="img/thumb-gleam.jpg" data-art="img/theme-gleam.jpg" role="button" tabindex="0">
+              <div class="theme-row is-active" data-theme="gleam" data-thumb="img/thumb-gleam.jpg" data-art="img/theme-gleam.jpg" role="button" tabindex="0">
                 <span class="theme-art" style="background-image:url('img/thumb-gleam.jpg')"></span>
                 <span class="theme-info"><b>浮光游鳞</b><i>GLEAMING SCALES</i></span>
                 <span class="theme-more"><span>墨绿水面 · 金色浮光</span><em>点击切换</em></span>
@@ -2411,7 +2506,7 @@
   /* ---------- 主题 ---------- */
   var THEME_KEY = 'xl-theme';
   function applyTheme(name) {
-    name = (name === 'gleam') ? name : 'rose';
+    name = (name === 'rose') ? 'rose' : 'gleam';
     document.documentElement.style.removeProperty('--main-bg');
     document.documentElement.setAttribute('data-theme', name);
     try { localStorage.setItem(THEME_KEY, name); } catch (e) {}
@@ -2517,7 +2612,7 @@
         if (customThemes[k].id === sid) { found = customThemes[k]; break; }
       }
       if (found) applyCustomTheme(found);
-      else applyTheme('rose');
+      else applyTheme('gleam');
     }
   }
   function loadCustomThemes() {
@@ -2529,7 +2624,7 @@
     fetch('/api/themes/' + encodeURIComponent(t.id), { method: 'DELETE' }).then(function () {
       var saved = '';
       try { saved = localStorage.getItem(THEME_KEY) || ''; } catch (e) {}
-      if (saved === 'custom:' + t.id) applyTheme('rose');
+      if (saved === 'custom:' + t.id) applyTheme('gleam');
       loadCustomThemes();
     }).catch(function () {});
   }
@@ -2608,12 +2703,12 @@
     });
   });
 
-  var initialTheme = 'rose';
-  try { initialTheme = localStorage.getItem(THEME_KEY) || 'rose'; } catch (e) {}
+  var initialTheme = 'gleam';
+  try { initialTheme = localStorage.getItem(THEME_KEY) || 'gleam'; } catch (e) {}
   if (initialTheme.indexOf('custom:') === 0) {
     var __ct = null;
     try { __ct = JSON.parse(localStorage.getItem(CUSTOM_KEY) || 'null'); } catch (e) {}
-    if (__ct && __ct.intro) applyCustomTheme(__ct); else applyTheme('rose');
+    if (__ct && __ct.intro) applyCustomTheme(__ct); else applyTheme('gleam');
   } else {
     applyTheme(initialTheme);
   }
@@ -2720,16 +2815,19 @@
     return;
   }
 
-  app.loadImage(WALL_SRC);
-  var __savedTheme = null;
-  try { __savedTheme = localStorage.getItem('xl-theme'); } catch (e) {}
-  if (__savedTheme === 'gleam') app.loadImage('img/theme-gleam.jpg');
-  else if (__savedTheme && __savedTheme.indexOf('custom:') === 0) {
+  // 入场图要和主界面主题一致：默认浮光游鳞；只有明确选了玫瑰或自定义主题才换图
+  var __savedTheme = '';
+  try { __savedTheme = localStorage.getItem('xl-theme') || ''; } catch (e) {}
+  var __introSrc = 'img/theme-gleam.jpg';
+  if (__savedTheme === 'rose' || __savedTheme === 'custom:') {
+    __introSrc = WALL_SRC;
+  } else if (__savedTheme.indexOf('custom:') === 0) {
     try {
       var __ct = JSON.parse(localStorage.getItem('xl-custom-theme') || 'null');
-      if (__ct && __ct.intro) app.loadImage(__ct.intro);
+      if (__ct && __ct.intro) __introSrc = __ct.intro;
     } catch (e) {}
   }
+  app.loadImage(__introSrc);
   app.liquidPlane.uniforms.displacementScale.value = 1.4;
   app.setRain(true);
   app.setRainTime(0.28);
@@ -4035,9 +4133,12 @@
         if (aModel) aModel.value = d.model || '';
         if (aKey) {
           aKey.value = '';
-          aKey.placeholder = d.hasKey ? '已保存，留空表示不修改' : 'sk-...';
+          aKey.placeholder = d.ownKey ? '已保存，留空表示不修改' : 'sk-...';
         }
-        setApiStatus(d.hasKey ? '已配置' : '未配置密钥');
+        if (d.ownKey) setApiStatus('使用你自己的 API Key');
+        else if (d.granted && d.hasKey) setApiStatus('使用邀请码共享 API');
+        else if (d.granted) setApiStatus('已获邀请，但服务器未配置共享 Key，请填写自己的 Key');
+        else setApiStatus('未配置 Key：填写自己的 API Key 后才能对话');
       }).catch(function () {});
     }
     loadApiSettings();
@@ -4178,8 +4279,12 @@
       }).then(function (r) { return r.json(); }).then(function (d) {
         aSave.disabled = false;
         if (d && d.ok) {
-          setApiStatus('已保存，当前模型：' + (d.model || ''));
-          if (aKey) aKey.value = '';
+          var label = d.ownKey ? '使用你自己的 API Key' : (d.granted && d.hasKey ? '使用邀请码共享 API' : '未配置 Key');
+          setApiStatus('已保存，当前模型：' + (d.model || '') + '（' + label + '）');
+          if (aKey) {
+            aKey.value = '';
+            aKey.placeholder = d.ownKey ? '已保存，留空表示不修改' : 'sk-...';
+          }
         } else {
           setApiStatus((d && d.error) || '保存失败');
         }
@@ -4193,7 +4298,7 @@
       setApiStatus('测试中…');
       fetch('/api/api-test', { method: 'POST' }).then(function (r) { return r.json(); }).then(function (d) {
         aTest.disabled = false;
-        setApiStatus((d && d.message) || '测试结束');
+        setApiStatus((d && (d.message || d.error)) || '测试结束');
       }).catch(function () {
         aTest.disabled = false;
         setApiStatus('测试失败');
@@ -4921,6 +5026,152 @@
 
   /* 首次加载：今天有对话就渲染，没有就保持空白（显示 Give Xiao Li a soul） */
   loadDay(todayStr());
+})();
+</script>
+<script>
+/* ============ 工作区面板 ============ */
+(function () {
+  'use strict';
+  var btn = document.getElementById('wsBtn');
+  var label = document.getElementById('wsLabel');
+  var modal = document.getElementById('wsModal');
+  var closeBtn = document.getElementById('wsClose');
+  var nameInput = document.getElementById('wsName');
+  var saveBtn = document.getElementById('wsSave');
+  var statusEl = document.getElementById('wsStatus');
+  var filesEl = document.getElementById('wsFiles');
+  var preview = document.getElementById('wsPreview');
+  var previewName = document.getElementById('wsPreviewName');
+  var previewBody = document.getElementById('wsPreviewBody');
+  var previewClose = document.getElementById('wsPreviewClose');
+  var downloadEl = document.getElementById('wsDownload');
+  if (!btn || !modal) return;
+  function setStatus(t) { if (statusEl) statusEl.textContent = t || ''; }
+  function fmtSize(n) {
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / 1048576).toFixed(1) + ' MB';
+  }
+  function applyName(name) {
+    label.textContent = '工作区 · ' + (name || '默认');
+    nameInput.value = name || '';
+    btn.title = '当前工作区：' + (name || '') + '（点击查看 / 改名）';
+  }
+  function hidePreview() { preview.hidden = true; }
+  function renderFiles(files) {
+    filesEl.innerHTML = '';
+    if (!files || !files.length) {
+      var e = document.createElement('div');
+      e.className = 'ws-empty';
+      e.textContent = '还没有文件。在聊天里让小璃写点什么，文件会出现在这里。';
+      filesEl.appendChild(e);
+      return;
+    }
+    files.forEach(function (f) {
+      var row = document.createElement('div');
+      row.className = 'ws-file';
+      row.title = '点击预览';
+      var b = document.createElement('b');
+      b.textContent = f.path;
+      var sp = document.createElement('span');
+      sp.textContent = fmtSize(f.size || 0) + ' · ' + (f.mtime || '');
+      row.appendChild(b);
+      row.appendChild(sp);
+      row.addEventListener('click', function () { openFile(f.path); });
+      filesEl.appendChild(row);
+    });
+  }
+  function loadWorkspace() {
+    return fetch('/api/workspace').then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (d) {
+      if (!d) return;
+      applyName(d.name);
+      renderFiles(d.files || []);
+    }).catch(function () {});
+  }
+  function openFile(path) {
+    preview.hidden = false;
+    previewName.textContent = path;
+    previewBody.innerHTML = '<div class="ws-note">读取中…</div>';
+    downloadEl.href = '/api/workspace/file?download=1&path=' + encodeURIComponent(path);
+    fetch('/api/workspace/file?path=' + encodeURIComponent(path)).then(function (r) {
+      return r.json().then(function (d) { return { ok: r.ok, d: d }; });
+    }).then(function (x) {
+      if (!x.ok || !x.d) {
+        previewBody.innerHTML = '<div class="ws-note">' + ((x.d && x.d.error) || '读取失败') + '</div>';
+        return;
+      }
+      if (x.d.binary) {
+        previewBody.innerHTML = '<div class="ws-note">这是二进制文件，请点击右上角「下载」查看。</div>';
+        return;
+      }
+      if (x.d.tooBig) {
+        previewBody.innerHTML = '<div class="ws-note">文件较大，请点击右上角「下载」查看。</div>';
+        return;
+      }
+      previewBody.innerHTML = '';
+      var pre = document.createElement('pre');
+      pre.textContent = x.d.content || '';
+      previewBody.appendChild(pre);
+      if (x.d.truncated) {
+        var n = document.createElement('div');
+        n.className = 'ws-note';
+        n.textContent = '仅预览前 20000 个字符，完整内容请下载。';
+        previewBody.appendChild(n);
+      }
+    }).catch(function () {
+      previewBody.innerHTML = '<div class="ws-note">读取失败</div>';
+    });
+  }
+  function openModal() {
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden', 'false');
+    hidePreview();
+    setStatus('');
+    loadWorkspace();
+  }
+  function closeModal() {
+    modal.classList.remove('open');
+    modal.setAttribute('aria-hidden', 'true');
+  }
+  btn.addEventListener('click', openModal);
+  closeBtn.addEventListener('click', closeModal);
+  modal.addEventListener('click', function (e) { if (e.target === modal) closeModal(); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && modal.classList.contains('open')) closeModal();
+  });
+  previewClose.addEventListener('click', hidePreview);
+  saveBtn.addEventListener('click', function () {
+    var name = nameInput.value.trim();
+    if (!name) { setStatus('名称不能为空'); return; }
+    saveBtn.disabled = true;
+    setStatus('保存中…');
+    fetch('/api/workspace', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name })
+    }).then(function (r) {
+      return r.json().then(function (d) { return { ok: r.ok, d: d }; });
+    }).then(function (x) {
+      saveBtn.disabled = false;
+      if (x.ok && x.d && x.d.ok) {
+        applyName(x.d.name);
+        setStatus('已保存：工作区「' + x.d.name + '」');
+        hidePreview();
+        loadWorkspace();
+      } else {
+        setStatus((x.d && x.d.error) || '保存失败');
+      }
+    }).catch(function () {
+      saveBtn.disabled = false;
+      setStatus('网络错误');
+    });
+  });
+  fetch('/api/workspace').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+    if (d && d.name) applyName(d.name);
+  }).catch(function () {});
 })();
 </script>
 </body>

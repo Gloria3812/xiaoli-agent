@@ -17,6 +17,8 @@ from .config import DS_API_KEY, DS_BASE_URL, DS_MODEL
 class LLM:
     def __init__(self, api_key=DS_API_KEY, base_url=DS_BASE_URL, model=DS_MODEL):
         self.model = model
+        # 是否真的配置了 Key：没有 Key 的账号在聊天入口会被拦下并提示去配置
+        self.has_key = bool((api_key or "").strip())
         # 用 OpenAI 官方 SDK 的客户端，但地址指向 DeepSeek。
         # 允许没有服务器级 key：用户可以在设置里填自己的，占位串只为让 SDK 能初始化。
         self.client = OpenAI(api_key=api_key or "sk-not-configured", base_url=base_url)

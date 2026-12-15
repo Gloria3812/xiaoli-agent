@@ -52,6 +52,31 @@ def _hash_password(password: str, salt: str) -> str:
     ).hex()
 
 
+# ------------------------------------------------------------
+# 工作区：文件工具（create_file / read_file / list_files）的沙箱根目录
+# 每个用户在自己的数据目录下有一个可命名的工作区文件夹，默认叫「默认」
+# ------------------------------------------------------------
+import re as _re
+
+WORKSPACE_DEFAULT = "默认"
+_WS_NAME_RE = _re.compile(r"^[\w一-鿿][\w一-鿿 ·\-（）()]{0,23}$")
+_WS_RESERVED = {"uploads", "knowledge", "con", "prn", "aux", "nul"}
+
+
+def clean_workspace_name(name: str):
+    """校验工作区名称；不合法返回 None。只允许单个文件夹名，不能带路径。"""
+    name = (name or "").strip()
+    if not name or name in (".", ".."):
+        return None
+    if "/" in name or "\\" in name or name.startswith("."):
+        return None
+    if name.lower() in _WS_RESERVED:
+        return None
+    if not _WS_NAME_RE.match(name):
+        return None
+    return name
+
+
 def _now() -> float:
     return time.time()
 
@@ -59,7 +84,7 @@ def _now() -> float:
 class UserContext:
     """一个用户的全部运行时对象与数据路径"""
 
-    def __init__(self, uid: str, username: str, user_dir: Path):
+    def __init__(self, uid: str, username: str, user_dir: Path, api_granted: bool = True):
         from agent.sessions import SessionStore
         from agent.memory import MemoryBank
         from agent.settings import Settings
@@ -90,8 +115,25 @@ class UserContext:
         self.uploads = self.dir / "uploads"
         self.uploads.mkdir(parents=True, exist_ok=True)
 
+        # api_granted=True：注册时填了邀请码（或站长本人），可以使用服务器共享的 API Key；
+        # False：注册时没填邀请码，必须自己在「功能配置」里填 Key，用自己的额度。
+        self.api_granted = bool(api_granted)
         self.settings = Settings(self.settings_file)
-        key = str(self.settings.get("api_key") or "").strip() or DS_API_KEY
+
+        # 工作区目录：文件工具只能读写这里，不碰会话/记忆等内部 JSON
+        ws_raw = str(self.settings.get("workspace_name") or "").strip()
+        ws_name = clean_workspace_name(ws_raw) or WORKSPACE_DEFAULT
+        ws_dir = self.dir / ws_name
+        if ws_dir.exists() and not ws_dir.is_dir():
+            ws_name = WORKSPACE_DEFAULT
+            ws_dir = self.dir / ws_name
+        ws_dir.mkdir(parents=True, exist_ok=True)
+        self.workspace_name = ws_name
+        self.workspace_dir = ws_dir
+
+        self.own_key = str(self.settings.get("api_key") or "").strip()
+        key = self.own_key or (DS_API_KEY if self.api_granted else "")
+        self.has_key = bool(key)
         base = str(self.settings.get("api_base") or "").strip() or DS_BASE_URL
         model = str(self.settings.get("api_model") or "").strip() or DS_MODEL
         self.llm = LLM(api_key=key, base_url=base, model=model)
@@ -120,6 +162,35 @@ class UserContext:
     def load_agent_session(self, sid):
         self.agent.load(self.sessions.get_messages(sid))
 
+    def set_workspace_name(self, name: str):
+        """改名 / 切换工作区。
+        - 新名字不存在：把当前工作区文件夹改名过去（文件保留）
+        - 新名字已存在（之前用过的工作区）：直接切过去
+        """
+        clean = clean_workspace_name(name)
+        if not clean:
+            return False, "名称只能包含中文、字母、数字、空格和 - _ ·，1-24 个字符，不能叫 uploads / knowledge"
+        if clean == self.workspace_name:
+            return True, ""
+        old = self.workspace_dir
+        new = self.dir / clean
+        if new.exists():
+            if not new.is_dir():
+                return False, "这个名称已被占用，换一个吧"
+        else:
+            try:
+                if old.is_dir():
+                    old.rename(new)
+                else:
+                    new.mkdir(parents=True, exist_ok=True)
+            except Exception as e:
+                return False, "改名失败：%s" % e
+        new.mkdir(parents=True, exist_ok=True)
+        self.workspace_name = clean
+        self.workspace_dir = new
+        self.settings.set("workspace_name", clean)
+        return True, ""
+
 
 class UserManager:
     """账号 + token + 用户上下文缓存"""
@@ -139,6 +210,14 @@ class UserManager:
             except Exception:
                 pass
         self._contexts: dict[str, UserContext] = {}
+        # 兼容旧账号：升级前能注册的账号都持有邀请码，默认保留共享 API 权限
+        migrated = False
+        for u in self.data.get("users", {}).values():
+            if isinstance(u, dict) and "api_granted" not in u:
+                u["api_granted"] = True
+                migrated = True
+        if migrated:
+            self._save()
         self._clean_tokens()
 
     # ---------- 持久化 ----------
@@ -164,14 +243,21 @@ class UserManager:
         if len(password or "") < 4:
             return None, "密码至少 4 位"
         invite_code = os.environ.get("XIAOLI_INVITE_CODE", "").strip()
+        invite = (invite or "").strip()
         with self.lock:
             users = self.data.get("users", {})
-            # 第一个账号总是允许（初始化管理员）；之后必须匹配邀请码
-            if users:
-                if not invite_code:
-                    return None, "注册已关闭：请在服务器 .env 配置 XIAOLI_INVITE_CODE"
-                if (invite or "").strip() != invite_code:
-                    return None, "邀请码不对"
+            # 第一个账号总是允许（初始化站长）；之后：
+            # - 填了邀请码且匹配 → 可以用服务器共享 API
+            # - 不填邀请码 → 正常注册，但只能用自己配置的 API Key
+            # - 填了但不对 → 提示错误，避免以为自己拿到了共享权限
+            if not users:
+                granted = True
+            elif invite:
+                if not invite_code or invite != invite_code:
+                    return None, "邀请码不对；不填邀请码也可以注册，但需要自己配置 API Key"
+                granted = True
+            else:
+                granted = False
             for u in users.values():
                 if u.get("username") == username:
                     return None, "用户名已存在"
@@ -182,6 +268,7 @@ class UserManager:
                 "salt": salt,
                 "hash": _hash_password(password, salt),
                 "created_at": datetime.now().isoformat()[:19],
+                "api_granted": granted,
             }
             first = not self.data.get("legacy_claimed")
             user_dir = self.users_dir / uid
@@ -288,7 +375,9 @@ class UserManager:
         with self.lock:
             ctx = self._contexts.get(uid)
             if ctx is None:
-                ctx = UserContext(uid, self.username(uid), self.users_dir / uid)
+                u = self.data.get("users", {}).get(uid) or {}
+                ctx = UserContext(uid, self.username(uid), self.users_dir / uid,
+                                  api_granted=bool(u.get("api_granted", True)))
                 self._contexts[uid] = ctx
             return ctx
 
@@ -317,9 +406,11 @@ def bind_user(ctx: UserContext):
             "mem_kb": getattr(_memory, "kb", None),
             "todo_llm": getattr(_todo, "llm", None),
             "email_settings": getattr(_emailer, "settings", None),
+            "workspace_name": getattr(_tools, "WORKSPACE_NAME", ""),
         }
         _tools.TODO_FILE = ctx.todos_file
-        _tools.DATA_DIR = str(ctx.dir)
+        _tools.DATA_DIR = str(ctx.workspace_dir)
+        _tools.WORKSPACE_NAME = ctx.workspace_name
         _tools.kb = ctx.kb
         _tools.settings = ctx.settings
         _tools.watch = ctx.watch
@@ -341,3 +432,4 @@ def bind_user(ctx: UserContext):
             _memory.kb = saved["mem_kb"]
             _todo.llm = saved["todo_llm"]
             _emailer.settings = saved["email_settings"]
+            _tools.WORKSPACE_NAME = saved["workspace_name"]

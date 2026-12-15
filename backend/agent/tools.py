@@ -26,6 +26,9 @@ from .settings import settings
 # 确保 data 目录存在（放读写文件的地方）
 os.makedirs(DATA_DIR, exist_ok=True)
 
+# 当前用户的工作区名称（由多用户层在绑定用户时设置；文件工具只读写 DATA_DIR 即工作区）
+WORKSPACE_NAME = ""
+
 
 # ============================================================
 # ① 工具说明书（DeepSeek function calling 格式）
@@ -66,7 +69,7 @@ TOOL_DEFS = [
     # ── 文件操作 ──
     {"type": "function", "function": {
         "name": "create_file",
-        "description": "在 data 目录里创建（或覆盖）一个文件并写入内容。",
+        "description": "在用户的工作区里创建（或覆盖）一个文件并写入内容。用户问起时告诉TA文件保存在哪个工作区。",
         "parameters": {"type": "object", "properties": {
             "path": {"type": "string", "description": "文件名，例如 '笔记.txt'"},
             "content": {"type": "string", "description": "要写入的内容"},
@@ -74,15 +77,17 @@ TOOL_DEFS = [
     }},
     {"type": "function", "function": {
         "name": "read_file",
-        "description": "读取 data 目录里某个文件的内容。",
+        "description": "读取用户工作区里某个文件的内容。",
         "parameters": {"type": "object", "properties": {
             "path": {"type": "string", "description": "文件名，例如 '笔记.txt'"},
         }, "required": ["path"]},
     }},
     {"type": "function", "function": {
         "name": "list_files",
-        "description": "列出 data 目录里的所有文件。",
-        "parameters": {"type": "object", "properties": {}, "required": []},
+        "description": "列出用户工作区里的所有文件。",
+        "parameters": {"type": "object", "properties": {
+            "path": {"type": "string", "description": "子目录，默认根目录，可留空"},
+        }, "required": []},
     }},
     # ── 知识库 ──
     {"type": "function", "function": {
@@ -161,10 +166,10 @@ TOOL_DEFS = [
 # 防止模型（或用户）让它去读 C:\ 下不该读的东西
 # ============================================================
 def _safe_path(path: str) -> str:
-    """把相对路径拼到 data 目录下，并确保结果没有"越界"。
+    """把相对路径拼到当前用户的工作区下，并确保结果没有"越界"。
 
     比如有人传 "../../Windows/system32" 这种路径想往上跳，
-    拼完后一看不在 data 目录里，就立刻报错拒绝。
+    拼完后一看不在工作区里，就立刻报错拒绝。
     """
     if os.path.isabs(path):
         path = path.lstrip("/").lstrip("\\")
@@ -173,7 +178,7 @@ def _safe_path(path: str) -> str:
     # 字符串前缀会被 data_evil 这类"长得像"的目录骗过
     full = (base / path).resolve()
     if not full.is_relative_to(base):
-        raise ValueError(f"路径越界，禁止访问 data 目录以外的文件: {path}")
+        raise ValueError(f"路径越界，禁止访问工作区以外的文件: {path}")
     return str(full)
 
 
@@ -297,16 +302,17 @@ def _weather_advice(temp: int, desc: str, wind: int) -> str:
 
 
 def tool_create_file(path: str, content: str) -> str:
-    """在 data 目录里创建文件"""
+    """在工作区里创建文件"""
     full = _safe_path(path)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     with open(full, "w", encoding="utf-8") as f:
         f.write(content)
-    return f"文件已创建：{path}（{len(content)} 字符）"
+    ws = ("，保存在工作区「%s」" % WORKSPACE_NAME) if WORKSPACE_NAME else ""
+    return f"文件已创建：{path}（{len(content)} 字符{ws}）"
 
 
 def tool_read_file(path: str) -> str:
-    """读取 data 目录里的文件"""
+    """读取工作区里的文件"""
     full = _safe_path(path)
     try:
         with open(full, "r", encoding="utf-8") as f:
@@ -317,7 +323,7 @@ def tool_read_file(path: str) -> str:
 
 
 def tool_list_files(path: str = ".") -> str:
-    """列出 data 目录里的文件"""
+    """列出工作区里的文件"""
     full = _safe_path(path)
     try:
         items = os.listdir(full)

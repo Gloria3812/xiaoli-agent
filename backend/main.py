@@ -308,6 +308,13 @@ def _compose_system():
     _core.SYSTEM_PROMPT = _BASE_SYSTEM_PROMPT + \
         (("\n\n" + text) if text else "") + \
         (("\n\n" + extra) if extra else "")
+    ws = getattr(_tools, "WORKSPACE_NAME", "")
+    if ws:
+        _core.SYSTEM_PROMPT += (
+            "\n\n【工作区】\n当前工作区：「" + ws + "」。"
+            "create_file / read_file / list_files 读写的都是这个工作区里的文件；"
+            "你为用户创建文件后，要明确告诉用户文件保存在工作区「" + ws + "」，可以用 list_files 查看。"
+        )
 
 
 def _understanding_text() -> str:
@@ -342,6 +349,9 @@ def _understanding_materials():
 
 def _analyze_understanding() -> dict:
     global _understanding_cache, _understanding_dirty
+    # 没有可用 API Key 的账号不做画像分析，直接返回已有缓存
+    if not getattr(old_llm, "has_key", True):
+        return _understanding_cache or {}
     mems, msgs, todos = _understanding_materials()
     schema = "\n".join("%d. %s：%s" % (i + 1, k, v)
                        for i, (k, v) in enumerate(UNDERSTANDING_DIMS.items()))
@@ -591,6 +601,9 @@ def _emotion_msg_count():
 
 def _analyze_emotion() -> dict:
     global _emotion_cache
+    # 没有可用 API Key 的账号不做情绪分析，直接返回已有缓存
+    if not getattr(old_llm, "has_key", True):
+        return _emotion_cache or {"days": [], "insight": "", "msg_count": 0}
     days = _emotion_days()
     materials = []
     for d in days:
@@ -1024,10 +1037,13 @@ def email_test(ctx: UserContext = Depends(require_ctx)):
 # ------------------------------------------------------------
 @app.get("/api/api-settings")
 def get_api_settings(ctx: UserContext = Depends(require_ctx)):
+    own = bool(str(ctx.settings.get("api_key") or "").strip())
     return {
         "base": ctx.settings.get("api_base", "") or DS_BASE_URL,
         "model": ctx.settings.get("api_model", "") or DS_MODEL,
-        "hasKey": bool(ctx.settings.get("api_key") or DS_API_KEY),
+        "hasKey": bool(ctx.has_key),
+        "ownKey": own,
+        "granted": bool(ctx.api_granted),
     }
 
 
@@ -1047,19 +1063,105 @@ async def set_api_settings(request: Request, ctx: UserContext = Depends(require_
     if key:
         ctx.settings.set("api_key", key)
     from agent.llm import LLM
-    current_key = str(ctx.settings.get("api_key") or "").strip() or DS_API_KEY
+    ctx.own_key = str(ctx.settings.get("api_key") or "").strip()
+    current_key = ctx.own_key or (DS_API_KEY if ctx.api_granted else "")
+    ctx.has_key = bool(current_key)
     ctx.llm = LLM(api_key=current_key, base_url=base, model=model)
     ctx.agent.llm = ctx.llm
-    return {"ok": True, "model": ctx.llm.model}
+    return {"ok": True, "model": ctx.llm.model, "hasKey": ctx.has_key,
+            "ownKey": bool(ctx.own_key), "granted": bool(ctx.api_granted)}
 
 
 @app.post("/api/api-test")
 def api_test(ctx: UserContext = Depends(require_ctx)):
+    if not ctx.has_key:
+        return {"ok": False, "message": "尚未配置 API Key，请先填写并保存"}
     try:
         txt = ctx.llm.chat_simple("只回复两个字：连通", temperature=0)
         return {"ok": True, "message": "连接正常：" + (txt or "").strip()[:20]}
     except Exception as e:
         return {"ok": False, "message": "连接失败：" + str(e)[:150]}
+
+
+# ------------------------------------------------------------
+# 工作区：文件工具（create_file / read_file / list_files）的沙箱根目录
+# ------------------------------------------------------------
+def _ws_file_path(ctx: UserContext, rel: str):
+    base = ctx.workspace_dir.resolve()
+    rel = str(rel or "").replace("\\", "/").lstrip("/")
+    fp = (base / rel).resolve()
+    if not fp.is_relative_to(base) or fp == base:
+        return None, base
+    return fp, base
+
+
+@app.get("/api/workspace")
+def get_workspace(ctx: UserContext = Depends(require_ctx)):
+    base = ctx.workspace_dir
+    base.mkdir(parents=True, exist_ok=True)
+    files = []
+    try:
+        for root, dirs, names in os.walk(base):
+            depth = len(Path(root).relative_to(base).parts)
+            dirs[:] = [d for d in dirs if not d.startswith(".") and depth < 3]
+            for n in names:
+                if n.startswith("."):
+                    continue
+                fp = Path(root) / n
+                try:
+                    st = fp.stat()
+                    files.append({
+                        "path": str(fp.relative_to(base)).replace("\\", "/"),
+                        "size": st.st_size,
+                        "mtime": datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M"),
+                        "_ts": st.st_mtime,
+                    })
+                except Exception:
+                    pass
+                if len(files) >= 200:
+                    break
+            if len(files) >= 200:
+                break
+    except Exception:
+        pass
+    files.sort(key=lambda x: x.get("_ts", 0), reverse=True)
+    for f in files:
+        f.pop("_ts", None)
+    return {"name": ctx.workspace_name, "files": files}
+
+
+@app.post("/api/workspace")
+async def set_workspace(request: Request, ctx: UserContext = Depends(require_ctx)):
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "请求体不是合法 JSON"}, status_code=400)
+    name = str(body.get("name") or "").strip() if isinstance(body, dict) else ""
+    ok, err = ctx.set_workspace_name(name)
+    if not ok:
+        return JSONResponse({"error": err}, status_code=400)
+    return {"ok": True, "name": ctx.workspace_name}
+
+
+@app.get("/api/workspace/file")
+def get_workspace_file(path: str = "", download: int = 0, ctx: UserContext = Depends(require_ctx)):
+    fp, base = _ws_file_path(ctx, path)
+    if fp is None or not fp.is_file():
+        return JSONResponse({"error": "文件不存在"}, status_code=404)
+    rel = str(fp.relative_to(base)).replace("\\", "/")
+    if download:
+        from fastapi.responses import FileResponse
+        return FileResponse(str(fp), filename=fp.name)
+    try:
+        if fp.stat().st_size > 2 * 1024 * 1024:
+            return {"path": rel, "content": "", "tooBig": True}
+        text = fp.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        return {"path": rel, "content": "", "binary": True}
+    except Exception as e:
+        return JSONResponse({"error": str(e)[:120]}, status_code=500)
+    limit = 20000
+    return {"path": rel, "content": text[:limit], "truncated": len(text) > limit}
 
 
 # ------------------------------------------------------------
@@ -1250,6 +1352,7 @@ def _bind_globals(ctx: UserContext) -> dict:
         "tools": {
             "TODO_FILE": _tools.TODO_FILE,
             "DATA_DIR": _tools.DATA_DIR,
+            "WORKSPACE_NAME": getattr(_tools, "WORKSPACE_NAME", ""),
             "kb": _tools.kb,
             "settings": _tools.settings,
             "watch": _tools.watch,
@@ -1261,6 +1364,7 @@ def _bind_globals(ctx: UserContext) -> dict:
         "email_settings": _emailer.settings,
         "llm_client": old_llm.client,
         "llm_model": old_llm.model,
+        "llm_has_key": getattr(old_llm, "has_key", True),
     }
     old_sessions.filepath = ctx.sessions_file
     old_sessions.sessions = {}
@@ -1292,7 +1396,8 @@ def _bind_globals(ctx: UserContext) -> dict:
     _persona_state = _load(ctx.persona_file, {})
 
     _tools.TODO_FILE = ctx.todos_file
-    _tools.DATA_DIR = str(ctx.dir)
+    _tools.DATA_DIR = str(ctx.workspace_dir)
+    _tools.WORKSPACE_NAME = ctx.workspace_name
     _tools.kb = ctx.kb
     _tools.settings = ctx.settings
     _tools.watch = ctx.watch
@@ -1303,6 +1408,7 @@ def _bind_globals(ctx: UserContext) -> dict:
     _emailer.settings = ctx.settings
     old_llm.client = ctx.llm.client
     old_llm.model = ctx.llm.model
+    old_llm.has_key = bool(ctx.has_key)
     return saved
 
 
@@ -1330,6 +1436,7 @@ def _unbind_globals(saved: dict, ctx: UserContext):
     t = saved["tools"]
     _tools.TODO_FILE = t["TODO_FILE"]
     _tools.DATA_DIR = t["DATA_DIR"]
+    _tools.WORKSPACE_NAME = t.get("WORKSPACE_NAME", "")
     _tools.kb = t["kb"]
     _tools.settings = t["settings"]
     _tools.watch = t["watch"]
@@ -1340,6 +1447,7 @@ def _unbind_globals(saved: dict, ctx: UserContext):
     _emailer.settings = saved["email_settings"]
     old_llm.client = saved["llm_client"]
     old_llm.model = saved["llm_model"]
+    old_llm.has_key = saved.get("llm_has_key", True)
 
 
 _SECURE_COOKIE = os.environ.get("XIAOLI_SECURE_COOKIE", "").strip() == "1"
@@ -1456,7 +1564,8 @@ def me(request: Request):
     ctx = _ctx_from_request(request)
     if not ctx:
         return JSONResponse({"error": "未登录"}, status_code=401)
-    return {"ok": True, "username": ctx.username}
+    return {"ok": True, "username": ctx.username,
+            "apiGranted": bool(ctx.api_granted), "hasKey": bool(ctx.has_key)}
 
 
 # ------------------------------------------------------------
@@ -1512,6 +1621,12 @@ async def chat(request: Request, ctx: UserContext = Depends(require_ctx)):
     text = str(body.get("text") or "").strip()
     if not text:
         return JSONResponse({"error": "消息不能为空"}, status_code=400)
+    # 没填邀请码的账号没有共享 API 权限：必须自己配置 Key
+    if not ctx.has_key:
+        return JSONResponse({
+            "error": "你还没有配置自己的 API Key。请打开 Settings → 功能配置 填写并保存；"
+                     "如果持有邀请码，也可以用带邀请码的新账号使用站长共享 API。"
+        }, status_code=400)
     images = body.get("images") or []
     if not isinstance(images, list):
         images = []
