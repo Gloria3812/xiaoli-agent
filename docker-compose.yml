@@ -4,10 +4,11 @@ services:
     container_name: xiaoli
     restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./backend/data:/app/backend/data
       - ./custom-themes:/app/custom-themes
       - ./music:/app/music
     environment:
       - TZ=Asia/Shanghai
+      - XIAOLI_SECURE_COOKIE=${XIAOLI_SECURE_COOKIE:-0}

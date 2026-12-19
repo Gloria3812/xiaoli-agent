@@ -1,7 +1,6 @@
 # 部署指南（阿里云轻量应用服务器）
 
-本文按「华东2（上海）轻量 2核2G + Ubuntu 22.04 + Docker」写。
-没有域名也可以先用 `http://公网IP:8000` 访问；域名和备案可以之后再加。
+新装 Docker 服务从第 1 节开始。已有 systemd 服务直接看第 8 节。两种方式均由同机 Caddy 处理外部 HTTPS 请求，小璃后端使用本机 8000 端口。
 
 ## 1. 购买服务器
 
@@ -10,7 +9,7 @@
 - 时长：1 年
 - 购买后在控制台「轻量应用服务器 → 实例」里：
   - **重置密码**（root 登录密码），记好；
-  - 「防火墙」添加规则：`22`（SSH）、`8000`（小璃）；以后加域名再开 `80`、`443`。
+  - SSH 仅允许管理来源，网站启用时放行 TCP 80 和 443。将 TCP 8000 限制在本机。
 
 ## 2. 连接服务器
 
@@ -45,13 +44,7 @@ cd xiaoli-agent
 docker compose up -d --build
 ```
 
-首次构建会装依赖，几分钟。完成后访问：
-
-```text
-http://服务器公网IP:8000
-```
-
-注册第一个账号 → Settings → 功能配置 → 填你自己的 API Key / 模型名。
+在服务器本机执行 `curl -fsS http://127.0.0.1:8000/api/health` 检查服务。新实例在对外开放前，先通过 SSH 隧道或受限管理网络注册首个账号。首个账号具有共享 API 使用权限。
 
 ## 6. 数据持久化
 
@@ -80,57 +73,63 @@ tar czf xiaoli-backup-$(date +%F).tar.gz backend/data custom-themes
 
 > `settings.json` 里有你的 API Key 和 SMTP 授权码，上传时注意别发到公开的地方。
 
-## 8. 域名与备案（之后做）
+## 8. 通过 Caddy 启用 HTTPS
 
-大陆服务器绑定域名**必须完成 ICP 备案**，否则 80/443 会被封。流程：
+中国内地实例先在阿里云核对域名实名、实例备案资格与 ICP 备案状态。已有其他接入商备案的域名需核对接入备案。按服务商要求完成备案及首页备案号展示后再对外开放。参考[轻量应用服务器备案流程](https://help.aliyun.com/zh/simple-application-server/user-guide/apply-for-an-icp-filing-for-a-domain-name)和[备案号展示要求](https://help.aliyun.com/zh/icp-filing/basic-icp-service/support/website-to-add-the-record-number-faq)。
 
-1. 在阿里云买域名（.com / .top 都可以），完成实名认证；
-2. 阿里云控制台 → 备案 → 按提示提交（服务器、域名、身份证、拍照核验）；
-3. 审核一般 7～20 天；期间继续用 `IP:8000`；
-4. 备案通过后：
-   - 域名 A 记录指向服务器公网 IP；
-   - 防火墙放行 80、443；
-   - 安装 Caddy：
+### 8.1 准备入口
 
-```bash
-sudo apt install -y debian-keyring debian-archive-keyring apt-transport-https curl
-curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo tee /etc/apt/sources.list.d/caddy-stable.list
-sudo apt update
-sudo apt install -y caddy
-```
-
-   - 把仓库里的 `Caddyfile` 复制到 `/etc/caddy/Caddyfile`，把域名换成你的，然后：
+- 选择一个完整域名，设置 A 记录指向服务器。仅在 IPv6 也能访问时配置 AAAA。
+- 确认 TCP 80 和 443 由 Caddy 接管。已有其他网站时先备份并合并站点配置，保留其他域名的配置。
+- 按 [Caddy 官方安装说明](https://caddyserver.com/docs/install#debian-ubuntu-raspbian)安装系统服务。仓库 Caddyfile 使用环境变量 XIAOLI_DOMAIN，缺省站点为 localhost。
+- 在仓库根目录执行下列命令，先将示例域名替换为实际域名。验证通过后再安装配置。以下命令针对专用实例。
 
 ```bash
-sudo systemctl reload caddy
+domain=chat.example.org
+sudo env XIAOLI_DOMAIN="$domain" caddy validate --config ./Caddyfile --adapter caddyfile
+sudo cp -a /etc/caddy/Caddyfile /etc/caddy/Caddyfile.before-xiaoli
+sudo install -m 0644 ./Caddyfile /etc/caddy/Caddyfile
+sudo systemctl edit caddy
 ```
 
-   - 打开 `https://你的域名`，确认证书生效；
-   - 在服务器 `backend/.env` 里加一行并重启，让 Cookie 只走 HTTPS：
+在 Caddy 的 systemd 覆盖文件中填入实际域名，省略协议和路径。
+
+```ini
+[Service]
+Environment="XIAOLI_DOMAIN=chat.example.org"
+```
+
+执行 `sudo systemctl restart caddy` 让进程读取新环境。后续仅更新配置文件时可用 `sudo systemctl reload caddy`。Caddy 自动签发和续期证书，反向代理会即时转发 text/event-stream。参考 [Caddy 自动 HTTPS](https://caddyserver.com/docs/automatic-https) 和 [流式代理](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#streaming)。
+
+### 8.2 验证并收紧后端入口
 
 ```bash
-echo 'XIAOLI_SECURE_COOKIE=1' >> /home/admin/xiaoli-agent/backend/.env
-sudo systemctl restart xiaoli
+curl -I "http://$domain/"
+curl -fsS "https://$domain/api/health"
 ```
 
-## 9. 注册与登录安全
+确认 HTTP 跳转到相同域名的 HTTPS 地址，HTTPS 证书校验通过且健康检查返回成功。关闭云防火墙的公网 TCP 8000 入口，再按部署方式设置后端。
 
-- **邀请码**：服务器已有账号后，注册默认关闭。在 `backend/.env` 里加：
+- **systemd** 使用 `sudo systemctl cat xiaoli` 核对现有启动命令和工作目录。用 `sudo systemctl edit xiaoli` 写入下方覆盖配置，替换虚拟环境路径，保留现有必需参数。执行 `sudo systemctl restart xiaoli`。
+- **Docker Compose** 在仓库根目录的私有 Compose 环境文件中配置 `XIAOLI_SECURE_COOKIE=1`，执行 `docker compose up -d --build`。端口映射已限定在宿主机回环地址。容器内若需按客户端 IP 限流，需配置 Uvicorn 仅信任已核实的代理来源地址。
 
-```bash
-echo 'XIAOLI_INVITE_CODE=你自己定的一串邀请码' >> /home/admin/xiaoli-agent/backend/.env
-sudo systemctl restart xiaoli
+```ini
+[Service]
+Environment="XIAOLI_SECURE_COOKIE=1"
+ExecStart=
+ExecStart=/实际虚拟环境/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1
 ```
 
-  然后把邀请码发给朋友；注册页会多出一个邀请码输入框。想关闭注册就删掉这行或留空并重启。
+### 8.3 验收与恢复
 
-- 登录失败 10 分钟内超过 5 次会被临时限制；
-- Settings → 功能配置 里可以「修改密码」和「退出所有设备」；
-- 忘记密码没有邮件找回，需要在服务器上重置（见 `scripts/reset_password.py`，如果没有可让维护者补）。
+1. 在服务器执行 `ss -lnt`，确认 8000 仅监听回环地址。在外部网络重复 HTTPS 健康检查。
+2. 在新域名下用测试账号登录，确认 Cookie 带 Secure、HttpOnly、SameSite=Lax。刷新后登录有效，退出后 /api/me 返回 401。原 IP 下的浏览器登录状态和本地偏好需在新域名重新建立。
+3. 在手机上确认聊天首段及时到达、回复完整、测试附件上传成功，检查图片、字体、音乐及自定义主题加载。
+4. 如果切换失败，检查 `sudo journalctl -u caddy -u xiaoli -n 50`。恢复备份的 Caddyfile 及本次调整前的服务覆盖设置，重启相应服务。排查期间通过本机或 SSH 隧道访问后端，保持公网 8000 关闭。
 
-## 10. 注意
+## 9. 注册与登录
 
-- 公网开放注册意味着陌生人也能注册并占用资源；请配置邀请码，或把 URL 私下发。
-- 正式挂域名并上 HTTPS 后，务必设置 `XIAOLI_SECURE_COOKIE=1`。
-- 定时资讯/晚安/待办提醒已按用户开启；每个用户需要在「功能配置」里填自己的 SMTP 才能收邮件。
+注册开放。首个账号拥有共享 API 权限。后续账号填写正确的邀请码可使用共享 API，留空则需要配置自己的 API Key。邀请码通过后端环境变量 XIAOLI_INVITE_CODE 配置。
+
+- 同一客户端地址和用户名在 10 分钟内累计 5 次登录失败后，后续尝试会被暂时限制。
+- 在「设置 → 功能配置」可以修改密码或退出所有设备。忘记密码可使用仓库中的 `scripts/reset_password.py`。

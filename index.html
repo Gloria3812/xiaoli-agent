@@ -638,6 +638,14 @@
   .app .attach-chip button{border:0;background:transparent;color:rgba(255,255,255,.55);cursor:pointer;
     font-size:13px;line-height:1;padding:0 0 0 2px;}
   .app .attach-chip button:hover{color:#fff;}
+  .app .attach-chip{max-width:100%;min-width:0;}
+  .app .attach-chip>span:first-child{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+  .app .attach-chip .sz,.app .attach-chip button{flex:none;}
+  .app .attach-chip .ws-keep,.app .bubble .ws-keep,.app .bubble .ws-result{
+    font:12px var(--wenkai);border:0;background:transparent;color:inherit;cursor:pointer;white-space:nowrap;}
+  .app .bubble .ws-keep,.app .bubble .ws-result{display:block;max-width:100%;padding:6px 0;overflow:hidden;text-overflow:ellipsis;text-align:left;}
+  .app .ws-keep:disabled{opacity:.7;cursor:default;}
+  @media(max-width:760px){.app .bubble .ws-keep,.app .bubble .ws-result{min-height:44px;}}
   /* ================= 左侧天气面板 ================= */
   .app .wx{
     position:absolute;left:30px;top:230px;
@@ -1162,6 +1170,38 @@
   .app .ws-preview-head a:hover,.app .ws-preview-head button:hover{background:rgba(255,255,255,.14);color:#fff;}
   .app .ws-preview pre{margin:0;padding:12px 14px;max-height:220px;overflow:auto;font-family:"JetBrains Mono",Consolas,monospace;font-size:11.5px;line-height:1.65;color:rgba(255,255,255,.86);white-space:pre-wrap;word-break:break-word;}
   .app .ws-preview .ws-note{padding:14px;font-family:var(--wenkai);font-size:12px;color:rgba(255,255,255,.6);}
+  .app .ws-actions{margin-top:14px;align-items:center;justify-content:space-between;font:14px var(--wenkai);}
+  .app .ws-actions svg{width:16px;height:16px;margin-right:5px;vertical-align:-3px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;}
+  .app .ws-status{overflow-wrap:anywhere;}
+  .app .ws-file{width:100%;color:inherit;text-align:left;}
+  .app .ws-preview-head{flex-wrap:wrap;gap:4px;}
+  .app .ws-preview-head b{flex:1 0 100%;white-space:normal;overflow-wrap:anywhere;}
+  .app .ws-preview-head a,.app .ws-preview-head button{font-size:13px;min-height:44px;align-content:center;color:inherit;}
+  .app #wsReference{margin-right:auto;background:rgba(255,255,255,.12);}
+  .app #wsPreviewBody img{display:block;margin:auto;max-width:100%;max-height:32dvh;}
+  .app .ws-panel :focus-visible{outline:2px solid currentColor;outline-offset:-2px;}
+  .app .ws-panel [hidden]{display:none;}
+  .app .ws-panel[data-file] .ws-overview{display:none;}
+  .app .ws-panel[data-action] :is(.ws-preview-head button,.ws-preview-head a,#wsPreviewBody,.ws-tools){display:none;}
+  .app .ws-tools{display:flex;align-items:center;padding:3px 6px;border-top:1px solid rgba(255,255,255,.12);}
+  .app .ws-tools button{flex:1;min-height:44px;padding:0 4px;border:0;border-radius:9px;cursor:pointer;
+    background:transparent;color:inherit;font:13px var(--wenkai);white-space:nowrap;}
+  .app .ws-tools button:hover{background:rgba(255,255,255,.12);}
+  .app .ws-tools button:last-child{border-left:1px solid rgba(255,255,255,.14);border-radius:0;}
+  .app .ws-change{padding:12px;font:14px/1.55 var(--wenkai);overflow-wrap:anywhere;}
+  .app .ws-change label{display:block;margin-bottom:6px;}
+  .app .ws-change :is(textarea,select,input){display:block;width:100%;min-width:0;background:rgba(255,255,255,.10);
+    color:inherit;box-sizing:border-box;border:1px solid rgba(255,255,255,.22);border-radius:12px;
+    padding:9px 10px;font:16px/1.55 var(--wenkai);min-height:44px;margin:6px 0;}
+  .app .ws-change textarea{height:clamp(112px,32dvh,320px);resize:vertical;white-space:pre-wrap;overflow:auto;}
+  .app .ws-change option{color:CanvasText;background:Canvas;}
+  .app .ws-change input::placeholder{color:rgba(255,255,255,.66);}
+  .app .ws-change .ws-name-row{justify-content:flex-end;margin-top:12px;}
+  .app .ws-change .ws-name-row button{min-height:44px;padding:0 13px;}
+  .app #wsCancel{background:transparent;}
+  .app .ws-feedback{font-size:13px;margin-top:6px;}
+  .app .ws-feedback:empty{display:none;}
+  .app .ws-letter-count{display:block;text-align:right;font:11px var(--mono);opacity:.8;}
   @media (max-width:760px), (max-width:960px) and (max-height:520px) and (pointer:coarse){
     .app .ws-panel{width:min(420px,92vw);padding:18px;max-height:78dvh;}
     .app .composer .ws-btn{max-width:130px;padding:4px 6px;}
@@ -2281,7 +2321,7 @@
 
   <!-- ============ 工作区 ============ -->
   <div class="ws-modal" id="wsModal" aria-hidden="true">
-    <div class="ws-panel">
+    <div class="ws-panel" role="dialog" aria-modal="true" aria-label="工作区">
       <div class="ws-head">
         <div>
           <div class="ws-kicker">WORKSPACE</div>
@@ -2289,20 +2329,42 @@
         </div>
         <button class="ws-close" id="wsClose" aria-label="关闭">×</button>
       </div>
-      <div class="ws-sub">小璃创建和读取的文件都保存在当前工作区里；改名时原文件会跟着一起改名。</div>
+      <div class="ws-overview">
+      <div class="ws-sub">文件保存在当前账号下。点开文件即可预览、管理或引用到对话。</div>
       <div class="ws-name-row">
-        <input id="wsName" maxlength="24" placeholder="工作区名称" autocomplete="off">
+        <input id="wsName" maxlength="24" aria-label="工作区名称" placeholder="工作区名称" autocomplete="off">
         <button id="wsSave" type="button">保存名称</button>
       </div>
-      <div class="ws-status" id="wsStatus"></div>
+      <div class="ws-name-row ws-actions">
+        <span id="wsCount">文件</span>
+        <input type="file" id="wsPicker" hidden>
+        <button type="button" id="wsUpload" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>上传文件</button>
+      </div>
+      </div>
+      <div class="ws-status" id="wsStatus" role="status"></div>
       <div class="ws-files" id="wsFiles"><div class="ws-empty">还没有文件</div></div>
       <div class="ws-preview" id="wsPreview" hidden>
         <div class="ws-preview-head">
           <b id="wsPreviewName"></b>
-          <a id="wsDownload" href="#" target="_blank" rel="noopener">下载</a>
-          <button id="wsPreviewClose" type="button">收起</button>
+          <button id="wsReference" type="button" hidden>引用到对话</button>
+          <a id="wsDownload" download hidden>下载</a>
+          <button id="wsPreviewClose" type="button">返回列表</button>
         </div>
         <div id="wsPreviewBody"></div>
+        <div class="ws-tools" id="wsTools" hidden>
+          <button type="button" id="wsEdit" data-op="edit">编辑</button>
+          <button type="button" data-op="rename">改名</button>
+          <button type="button" data-op="move">移动</button>
+          <button type="button" data-op="delete">删除</button>
+        </div>
+        <div class="ws-change" id="wsChange" hidden>
+          <div id="wsFields"></div>
+          <div class="ws-feedback" role="alert" id="wsFeedback"></div>
+          <div class="ws-name-row">
+            <button type="button" id="wsCancel">取消</button>
+            <button type="button" id="wsApply"></button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -3099,11 +3161,11 @@
       if (!r.ok) throw new Error('获取记忆失败');
       return r.json();
     },
-    async *streamChat(text, signal, images) {
+    async *streamChat(text, signal, images, workspaceFiles) {
       const res = await fetch(this.base + '/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: text, images: images || [] }),
+        body: JSON.stringify({ text, images: images || [], workspaceFiles }),
         signal
       });
       if (!res.ok) {
@@ -3514,7 +3576,10 @@
     prompt.value = '';
     prompt.style.height = 'auto';
     var outgoing = text + att.extra;
-    addMsg('user', (text ? text + '\n' : '') + (att.names.length ? '📎 ' + att.names.join('、') : ''));
+    var sent = addMsg('user', [text, att.names.length ? '📎 ' + att.names.join('、') : ''].filter(Boolean).join('\n'));
+    att.files.forEach(function (file) {
+      if (!file.ref) sent.appendChild(keepButton(file, true));
+    });
     var bubble = addMsg('assistant', '');
     var bd = bubble.querySelector('.bd');
     bubble.classList.add('typing-bubble');
@@ -3527,7 +3592,7 @@
     var trace = null;
     // 只在流结束或显式取消时结束轨迹，长工具调用仍然显示运行中。
     try {
-      for await (const evt of XiaoLiAPI.streamChat(outgoing, ac.signal, att.images)) {
+      for await (const evt of XiaoLiAPI.streamChat(outgoing, ac.signal, att.images, att.refs)) {
         if (evt.type === 'delta') {
           if (trace && !trace._trace.doneAt) {
             var hasAnswerStep = trace._trace.steps.some(function (s) { return s.label === '整理回答'; });
@@ -3562,6 +3627,18 @@
             thread.insertBefore(trace, bubble.parentElement);
           }
           finishRunningStep(trace, '结果：' + (evt.result || ''));
+          if (evt.name === 'create_file' && String(evt.result).startsWith('文件已创建')) {
+            try {
+              const path = JSON.parse(evt.input).path;
+              const link = document.createElement('button');
+              link.className = 'ws-result';
+              link.textContent = '查看文件 · ' + path;
+              link.dataset.path = path;
+              link.dataset.workspace = workspace.name;
+              link.onclick = () => workspace.open(link.dataset.path);
+              bubble.appendChild(link);
+            } catch (_) {}
+          }
           scrollThread();
         } else if (evt.type === 'error') {
           throw new Error(evt.message || '出错了');
@@ -3582,7 +3659,14 @@
         if (acc) bd.innerHTML = renderMarkdown(acc);
         else bd.textContent = '（已取消）';
       } else {
-        if (!acc) bubble.parentElement.remove();
+        if (!acc && !bubble.querySelector('.ws-result')) bubble.parentElement.remove();
+        if (!got && att.refs.length && !pendingFiles.length && !prompt.value) {
+          sent.parentElement.remove();
+          prompt.value = text;
+          pendingFiles = att.files;
+          growPrompt();
+          renderAttach();
+        }
         addError(e && e.message ? e.message : String(e));
       }
     } finally {
@@ -3623,6 +3707,51 @@
   var attachListEl = document.getElementById('attachList');
   var attachBtn = document.getElementById('attach');
   var pendingFiles = [];
+  const savedFiles = new WeakMap();
+  const saveControls = new WeakMap();
+  function keepButton(file, sent) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'ws-keep';
+    function update(saved) {
+      button.disabled = !!saved;
+      button.textContent = (saved ? (sent ? '已存入工作区' : '已存') : '存入工作区') +
+        (sent ? ' · ' + (saved ? saved.path : file.name) : '');
+      button.title = saved ? saved.name + ' / ' + saved.path : '将「' + file.name + '」存入当前工作区';
+    }
+    saveControls.set(button, {file, update});
+    update(savedFiles.get(file));
+    button.onclick = async function () {
+      if (uploading) return;
+      uploading = true;
+      updateSend();
+      button.disabled = true;
+      button.textContent = '保存中…';
+      try {
+        const saved = await workspace.upload(file);
+        savedFiles.set(file, saved);
+        sToast('已存入「' + saved.name + '」 · ' + saved.path);
+      } catch (err) {
+        sToast(err.message || '保存失败，请重试');
+      } finally {
+        uploading = false;
+        updateSend();
+        update(savedFiles.get(file));
+      }
+    };
+    return button;
+  }
+  function attachReference(file) {
+    if (uploading || switchingDay || busy) return '请等当前操作完成';
+    if (prompt.disabled) return '请先回到今天的对话再引用文件';
+    if (pendingFiles.some(f => f.ref && f.ref.path === file.ref.path && f.ref.workspace === file.ref.workspace))
+      return '这份文件已在输入框中';
+    if (pendingFiles.length >= 5) return '一次最多发送 5 个附件';
+    pendingFiles.push(file);
+    goMobile('chat');
+    renderAttach();
+    return '';
+  }
   var TEXT_EXT = ['txt', 'md', 'json', 'py', 'js', 'ts', 'html', 'css', 'csv', 'log',
     'yml', 'yaml', 'ini', 'xml', 'sh', 'c', 'cpp', 'h', 'java', 'go', 'rs', 'sql'];
 
@@ -3654,6 +3783,8 @@
         pendingFiles.splice(idx, 1);
         renderAttach();
       });
+      if (f.ref) chip.querySelector('.sz').textContent = '工作区';
+      else chip.insertBefore(keepButton(f, false), chip.lastElementChild);
       attachListEl.appendChild(chip);
     });
   }
@@ -3704,8 +3835,15 @@
     var extra = '';
     var names = [];
     var images = [];
+    var refs = [];
     for (var i = 0; i < pendingFiles.length; i++) {
       var f = pendingFiles[i];
+      if (f.ref) {
+        refs.push(f.ref);
+        extra += '\n\n[工作区文件：' + f.ref.path + ']';
+        names.push(f.name);
+        continue;
+      }
       if (isTextFile(f)) {
         try {
           var c = await f.text();
@@ -3735,9 +3873,10 @@
         return null;
       }
     }
+    var files = pendingFiles;
     pendingFiles = [];
     renderAttach();
-    return { extra: extra, names: names, images: images };
+    return { extra, names, images, refs, files };
   }
 
   /* 三个胶囊：把文案填进输入框并发送 */
@@ -5170,6 +5309,7 @@
   new MutationObserver(syncMobileNav).observe(app,{attributes:true,attributeFilter:['class']});
   document.addEventListener('keydown',e=>{
     if (e.key!=='Escape' || !document.body.classList.contains('entered')) return;
+    if (e.target.closest('.ws-modal.open')) return;
     const close=app.querySelector('.open :is(.ws-close,.und-close,.cal-close,#sConfirmNo)');
     if (close) {e.stopImmediatePropagation();close.click();return;}
     if (phone.matches && app.classList.contains('settings-open') && settingsEl.dataset.section) {
@@ -5504,11 +5644,9 @@
 
   /* 首次加载：今天有对话就渲染，没有就保持空白（显示 Give Xiao Li a soul） */
   loadDay(todayStr());
-})();
-</script>
-<script>
+
 /* ============ 工作区面板 ============ */
-(function () {
+const workspace = (function () {
   'use strict';
   var btn = document.getElementById('wsBtn');
   var label = document.getElementById('wsLabel');
@@ -5535,124 +5673,396 @@
     nameInput.value = name || '';
     btn.title = '当前工作区：' + (name || '') + '（点击查看 / 改名）';
   }
-  function hidePreview() { preview.hidden = true; }
-  function renderFiles(files) {
-    filesEl.innerHTML = '';
-    if (!files || !files.length) {
-      var e = document.createElement('div');
-      e.className = 'ws-empty';
-      e.textContent = '还没有文件。在聊天里让小璃写点什么，文件会出现在这里。';
-      filesEl.appendChild(e);
-      return;
+  const picker = document.getElementById('wsPicker');
+  const uploadBtn = document.getElementById('wsUpload');
+  const reference = document.getElementById('wsReference');
+  const count = document.getElementById('wsCount');
+  const panel = modal.querySelector('.ws-panel');
+  const tools = document.getElementById('wsTools');
+  const editBtn = document.getElementById('wsEdit');
+  const change = document.getElementById('wsChange');
+  const fields = document.getElementById('wsFields');
+  const feedback = document.getElementById('wsFeedback');
+  const cancel = document.getElementById('wsCancel');
+  const apply = document.getElementById('wsApply');
+  let folders = [], selected = null, saving = false;
+  const actions = {edit:'保存修改', rename:'确认改名', move:'移动到这里', delete:'永久删除'};
+  let current = '', revision = 0, previewId = 0, imageUrl = '', origin = null;
+  const hint = '单个文件最多 30 MB，同名文件会自动编号。';
+  async function request(url, options) {
+    const response = await fetch(url, {cache:'no-store', ...options});
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data) {
+      const message = data && (data.error || data.detail);
+      throw new Error(typeof message === 'string' ? message : '请求失败，请稍后重试');
     }
-    files.forEach(function (f) {
-      var row = document.createElement('div');
-      row.setAttribute('role','button');row.tabIndex=0;
-      row.onkeydown=function(e) {if(e.key==='Enter'||e.key===' '){e.preventDefault();row.click();}};
+    return data;
+  }
+  function hidePreview() {
+    ++previewId;
+    delete panel.dataset.file;
+    clearAction();
+    selected = null;
+    tools.hidden = true;
+    preview.hidden = true;
+    filesEl.hidden = false;
+    previewBody.replaceChildren();
+    reference.hidden = downloadEl.hidden = true;
+    reference.onclick = null;
+    if (imageUrl) URL.revokeObjectURL(imageUrl);
+    imageUrl = '';
+  }
+  function renderFiles(files) {
+    count.textContent = '文件 · ' + files.length;
+    filesEl.replaceChildren();
+    if (!files.length) {
+      const e = document.createElement('div');
+      e.className = 'ws-empty';
+      e.textContent = '上传第一份文件，或让小璃在对话里为你写一份。';
+      filesEl.appendChild(e);
+    }
+    files.forEach(f => {
+      const row = document.createElement('button');
+      row.type = 'button';
       row.className = 'ws-file';
-      row.title = '点击预览';
-      var b = document.createElement('b');
+      row.title = '预览 ' + f.path;
+      const b = document.createElement('b');
       b.textContent = f.path;
-      var sp = document.createElement('span');
+      const sp = document.createElement('span');
       sp.textContent = fmtSize(f.size || 0) + ' · ' + (f.mtime || '');
-      row.appendChild(b);
-      row.appendChild(sp);
-      row.addEventListener('click', function () { openFile(f.path); });
+      row.append(b, sp);
+      row.onclick = () => openFile(f);
       filesEl.appendChild(row);
     });
   }
-  function loadWorkspace() {
-    return fetch('/api/workspace').then(function (r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json();
-    }).then(function (d) {
-      if (!d) return;
-      applyName(d.name);
-      renderFiles(d.files || []);
-    }).catch(function () {setStatus('工作区读取失败，请重新打开');});
+  function lock(value) {
+    saveBtn.disabled = uploadBtn.disabled = nameInput.disabled = value;
   }
-  function openFile(path) {
+  async function loadWorkspace(path, message) {
+    const id = ++revision;
+    hidePreview();
+    lock(true);
+    count.textContent = '文件';
+    filesEl.replaceChildren();
+    setStatus('读取中…');
+    try {
+      const d = await request('/api/workspace');
+      if (id !== revision) return;
+      current = d.name;
+      folders = d.folders || [];
+      applyName(current);
+      renderFiles(d.files);
+      lock(false);
+      setStatus(message || hint);
+      if (path) {
+        const item = d.files.find(f => f.path === path);
+        if (item) openFile(item, message);
+        else setStatus('当前工作区里找不到这份文件');
+      }
+    } catch (err) {
+      if (id === revision) setStatus(err.message || '工作区读取失败，请重新打开');
+    }
+  }
+  function note(text) {
+    const line = document.createElement('div');
+    line.className = 'ws-note';
+    line.textContent = text;
+    previewBody.appendChild(line);
+  }
+  async function openFile(file, message) {
+    hidePreview();
+    const id = previewId;
+    const path = file.path;
+    const url = '/api/workspace/file?' + new URLSearchParams({path, workspace:current});
+    filesEl.hidden = true;
+    panel.dataset.file = '';
+    setStatus(message || '当前工作区 · ' + current);
     preview.hidden = false;
-    requestAnimationFrame(function () {preview.scrollIntoView({block:'start'});});
     previewName.textContent = path;
-    previewBody.innerHTML = '<div class="ws-note">读取中…</div>';
-    downloadEl.href = '/api/workspace/file?download=1&path=' + encodeURIComponent(path);
-    fetch('/api/workspace/file?path=' + encodeURIComponent(path)).then(function (r) {
-      return r.json().then(function (d) { return { ok: r.ok, d: d }; });
-    }).then(function (x) {
-      if (!x.ok || !x.d) {
-        previewBody.innerHTML = '<div class="ws-note">' + ((x.d && x.d.error) || '读取失败') + '</div>';
+    note('读取中…');
+    previewClose.focus({preventScroll:true});
+    preview.scrollIntoView({block:'nearest'});
+    try {
+      const data = await request(url);
+      if (id !== previewId) return;
+      selected = data;
+      editBtn.hidden = typeof data.content !== 'string' || !!data.truncated;
+      tools.hidden = false;
+      previewBody.replaceChildren();
+      downloadEl.href = url + '&download=1';
+      downloadEl.download = path.split('/').pop();
+      downloadEl.hidden = false;
+      if (data.binary || data.tooBig) {
+        note('已保存原件。暂时只能引用图片和 2 万字以内的 UTF-8 文本。');
         return;
       }
-      if (x.d.binary) {
-        previewBody.innerHTML = '<div class="ws-note">这是二进制文件，请点击右上角「下载」查看。</div>';
-        return;
+      if (data.image) {
+        const response = await fetch(downloadEl.href, {cache:'no-store'});
+        if (!response.ok) throw new Error('无法读取图片');
+        const blob = await response.blob();
+        if (id !== previewId) return;
+        const img = document.createElement('img');
+        img.alt = path;
+        imageUrl = URL.createObjectURL(blob);
+        img.src = imageUrl;
+        await img.decode();
+        if (id !== previewId) return;
+        previewBody.appendChild(img);
+      } else {
+        const pre = document.createElement('pre');
+        pre.textContent = data.content || '';
+        previewBody.appendChild(pre);
+        if (data.truncated) { note('仅预览前 2 万字，请拆分后再引用。'); return; }
+        if (!data.content) { note('空文件无法引用。'); return; }
       }
-      if (x.d.tooBig) {
-        previewBody.innerHTML = '<div class="ws-note">文件较大，请点击右上角「下载」查看。</div>';
-        return;
+      reference.hidden = false;
+      reference.onclick = () => {
+        const problem = attachReference({name:path, size:file.size,
+          ref:{workspace:current, path, version:data.version}});
+        if (problem) { setStatus(problem); return; }
+        closeModal();
+        prompt.focus();
+      };
+      preview.scrollIntoView({block:'nearest'});
+    } catch (err) {
+      if (id !== previewId) return;
+      previewBody.replaceChildren();
+      note(err.name === 'EncodingError' ? '图片无法解码，请下载原件查看。' : err.message);
+    }
+  }
+  function dirty() {
+    return panel.dataset.action === 'edit' && fields.querySelector('textarea').value !== selected.content;
+  }
+  function onLeave(e) {
+    if (dirty()) { e.preventDefault(); e.returnValue = ''; }
+  }
+  function clearAction() {
+    delete panel.dataset.action;
+    change.hidden = true;
+    fields.replaceChildren();
+    feedback.textContent = '';
+    window.removeEventListener('beforeunload', onLeave);
+  }
+  function allowDiscard() {
+    return !saving && (!dirty() || window.confirm('还有未保存的修改，确定放弃吗？'));
+  }
+  cancel.onclick = () => {
+    if (!allowDiscard()) return;
+    const op = panel.dataset.action;
+    clearAction();
+    tools.querySelector('[data-op="' + op + '"]').focus();
+  };
+  function field(tag, labelText) {
+    const label = document.createElement('label');
+    label.textContent = labelText;
+    const input = document.createElement(tag);
+    input.autocomplete = 'off';
+    label.appendChild(input);
+    fields.appendChild(label);
+    return input;
+  }
+  tools.onclick = event => {
+    const op = event.target.dataset.op;
+    if (!op || !selected || saving) return;
+    const path = selected.path;
+    const split = path.lastIndexOf('/');
+    const parent = path.substring(0, split);
+    const name = path.slice(split + 1);
+    panel.dataset.action = op;
+    change.hidden = false;
+    apply.textContent = actions[op];
+    apply.disabled = false;
+    let input;
+    if (op === 'edit') {
+      input = field('textarea', '编辑正文');
+      input.value = selected.content;
+      input.spellcheck = false;
+      const counter = document.createElement('span');
+      counter.className = 'ws-letter-count';
+      fields.appendChild(counter);
+      input.oninput = () => {
+        const length = Array.from(input.value).length;
+        counter.textContent = length + ' / 20000';
+        feedback.textContent = length > 20000 ? '超过 2 万字，请精简后保存。' : '';
+        apply.disabled = saving || length > 20000 || !dirty();
+      };
+      input.oninput();
+      window.addEventListener('beforeunload', onLeave);
+    } else if (op === 'rename') {
+      input = field('input', '新文件名（含扩展名）');
+      input.value = name;
+      input.oninput = () => { apply.disabled = saving || !input.value.trim() || input.value === name; };
+      input.oninput();
+    } else if (op === 'move') {
+      input = field('select', '目标文件夹');
+      for (const folder of ['', ...folders]) {
+        if (folder !== parent) input.add(new Option(folder || '工作区根目录', folder));
       }
-      previewBody.innerHTML = '';
-      var pre = document.createElement('pre');
-      pre.textContent = x.d.content || '';
-      previewBody.appendChild(pre);
-      if (x.d.truncated) {
-        var n = document.createElement('div');
-        n.className = 'ws-note';
-        n.textContent = '仅预览前 20000 个字符，完整内容请下载。';
-        previewBody.appendChild(n);
+      input.add(new Option('新建文件夹…', '/'));
+      const folder = field('input', '新文件夹路径');
+      input.parentElement.hidden = input.options.length === 1;
+      folder.placeholder = '例如 课程/笔记，最多 3 层';
+      input.onchange = folder.oninput = () => {
+        folder.parentElement.hidden = input.value !== '/';
+        apply.disabled = saving || (input.value === '/' && !folder.value.trim());
+      };
+      input.onchange();
+    } else {
+      fields.textContent = '确定删除「' + path + '」吗？这会永久删除工作区里的文件，无法撤销。';
+    }
+    const focusTarget = input && input.parentElement.hidden ? fields.querySelector('input') : input;
+    (focusTarget || cancel).focus({preventScroll:true});
+    if (op === 'rename') input.setSelectionRange(0, name.lastIndexOf('.') > 0 ? name.lastIndexOf('.') : name.length);
+    change.scrollIntoView({block:'nearest'});
+  };
+  function updateFileLinks(previous, result) {
+    app.querySelectorAll('.ws-keep').forEach(button => {
+      const control = saveControls.get(button);
+      if (!control) return;
+      const saved = savedFiles.get(control.file);
+      if (!saved || saved.name !== current || saved.path !== previous.path) return;
+      if (result.deleted) savedFiles.delete(control.file);
+      else saved.path = result.path;
+      control.update(savedFiles.get(control.file));
+    });
+    const matches = f => f.ref && f.ref.workspace === current && f.ref.path === previous.path;
+    if (pendingFiles.some(matches)) {
+      if (result.deleted) pendingFiles = pendingFiles.filter(f => !matches(f));
+      else pendingFiles.forEach(f => {
+        if (matches(f) && f.ref.version === previous.version) {
+          f.name = f.ref.path = result.path;
+          f.ref.version = result.version;
+          f.size = result.size;
+        }
+      });
+      renderAttach();
+    }
+    thread.querySelectorAll('.ws-result').forEach(link => {
+      if (link.dataset.workspace !== current || link.dataset.path !== previous.path) return;
+      if (result.deleted) link.remove();
+      else {
+        link.dataset.path = result.path;
+        link.textContent = '查看文件 · ' + result.path;
       }
-    }).catch(function () {
-      previewBody.innerHTML = '<div class="ws-note">读取失败</div>';
     });
   }
-  function openModal() {
+  apply.onclick = async () => {
+    const action = panel.dataset.action;
+    if (!action || saving || apply.disabled || !selected) return;
+    const {path, version} = selected;
+    const body = {action, path, version, workspace:current};
+    if (action === 'edit') body.content = fields.querySelector('textarea').value;
+    if (action === 'rename') body.name = fields.querySelector('input').value;
+    if (action === 'move') {
+      const folder = fields.querySelector('select').value;
+      body.folder = folder === '/' ? fields.querySelector('input').value : folder;
+    }
+    if (action === 'delete') body.confirm = path;
+    saving = true;
+    fields.querySelectorAll('input,select,textarea').forEach(el => el.disabled = true);
+    apply.disabled = cancel.disabled = closeBtn.disabled = true;
+    feedback.textContent = '处理中…';
+    try {
+      const result = await request('/api/workspace/file', {
+        method:action === 'delete' ? 'DELETE' : 'PATCH',
+        headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+      });
+      updateFileLinks(selected, result);
+      const done = {edit:'已保存修改',rename:'已改名',move:'已移动',delete:'已删除「' + path + '」'};
+      await loadWorkspace(result.path, done[action]);
+    } catch (err) {
+      feedback.textContent = err.message || '操作失败，请重试';
+      feedback.scrollIntoView({block:'nearest'});
+    } finally {
+      saving = false;
+      fields.querySelectorAll('input,select,textarea').forEach(el => el.disabled = false);
+      apply.disabled = cancel.disabled = closeBtn.disabled = false;
+    }
+  };
+  async function upload(file, target) {
+    if (!file.size || file.size > 30 * 1024 * 1024) throw new Error('请选择非空文件，单个文件最多 30 MB');
+    const name = target || current || (await request('/api/workspace')).name;
+    return request('/api/workspace/file?' + new URLSearchParams({name:file.name, workspace:name}),
+      {method:'POST', headers:{'X-Workspace-Upload':'1'}, body:file});
+  }
+  uploadBtn.onclick = () => picker.click();
+  picker.onchange = async () => {
+    const file = picker.files[0];
+    picker.value = '';
+    if (!file) return;
+    const id = revision;
+    lock(true);
+    hidePreview();
+    setStatus('正在上传「' + file.name + '」…');
+    try {
+      const saved = await upload(file, current);
+      if (id === revision) await loadWorkspace(saved.path, '已保存 · ' + saved.path);
+    } catch (err) {
+      if (id === revision) { lock(false); setStatus(err.message); }
+    }
+  };
+  function openModal(path) {
+    if (modal.classList.contains('open')) return;
+    origin = document.activeElement;
     modal.classList.add('open');
     modal.setAttribute('aria-hidden', 'false');
-    hidePreview();
-    setStatus('');
-    loadWorkspace();
+    closeBtn.focus({preventScroll:true});
+    loadWorkspace(path);
   }
   function closeModal() {
+    if (!allowDiscard()) return;
+    ++revision;
+    hidePreview();
     modal.classList.remove('open');
     modal.setAttribute('aria-hidden', 'true');
+    if (origin) origin.focus({preventScroll:true});
   }
-  btn.addEventListener('click', openModal);
-  closeBtn.addEventListener('click', closeModal);
-  modal.addEventListener('click', function (e) { if (e.target === modal) closeModal(); });
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && modal.classList.contains('open')) closeModal();
+  btn.onclick = () => openModal();
+  closeBtn.onclick = closeModal;
+  modal.onclick = e => { if (e.target === modal) closeModal(); };
+  modal.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (panel.dataset.action) cancel.click();
+      else closeModal();
+    } else if (panel.dataset.action === 'edit' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      apply.click();
+    } else if (e.key === 'Tab') {
+      const focusable = Array.from(modal.querySelectorAll('input,button,a,select,textarea')).filter(el => !el.disabled && el.getClientRects().length);
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey && e.target === closeBtn) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && e.target === last) { e.preventDefault(); closeBtn.focus(); }
+    }
   });
-  previewClose.addEventListener('click', hidePreview);
-  saveBtn.addEventListener('click', function () {
-    var name = nameInput.value.trim();
+  previewClose.onclick = () => {
+    const path = previewName.textContent;
+    hidePreview();
+    setStatus(hint);
+    const row = Array.from(filesEl.children).find(el => el.querySelector('b')?.textContent === path);
+    if (row) row.focus();
+  };
+  saveBtn.onclick = async () => {
+    const name = nameInput.value.trim();
     if (!name) { setStatus('名称不能为空'); return; }
-    saveBtn.disabled = true;
+    const id = revision;
+    lock(true);
+    hidePreview();
     setStatus('保存中…');
-    fetch('/api/workspace', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: name })
-    }).then(function (r) {
-      return r.json().then(function (d) { return { ok: r.ok, d: d }; });
-    }).then(function (x) {
-      saveBtn.disabled = false;
-      if (x.ok && x.d && x.d.ok) {
-        applyName(x.d.name);
-        setStatus('已保存：工作区「' + x.d.name + '」');
-        hidePreview();
-        loadWorkspace();
-      } else {
-        setStatus((x.d && x.d.error) || '保存失败');
-      }
-    }).catch(function () {
-      saveBtn.disabled = false;
-      setStatus('网络错误');
-    });
-  });
-  fetch('/api/workspace').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-    if (d && d.name) applyName(d.name);
-  }).catch(function () {});
+    try {
+      const d = await request('/api/workspace', {method:'POST',
+        headers:{'Content-Type':'application/json'}, body:JSON.stringify({name})});
+      if (id === revision) await loadWorkspace(null, '已保存工作区「' + d.name + '」');
+    } catch (err) {
+      if (id === revision) { lock(false); setStatus(err.message); }
+    }
+  };
+  request('/api/workspace').then(d => {
+    if (!revision && d.name) { current = d.name; applyName(current); }
+  }).catch(() => {});
+  return {upload, open:openModal, get name() { return current; }};
+})();
 })();
 </script>
 </body>

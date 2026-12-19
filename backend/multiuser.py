@@ -32,6 +32,7 @@ import agent.tools as _tools
 import agent.memory as _memory
 import agent.todo as _todo
 import agent.emailer as _emailer
+from agent.workspace import WORKSPACE_DEFAULT, check_entry, current_workspace
 
 COOKIE_NAME = "xl_auth"
 TOKEN_TTL = 30 * 24 * 3600  # 30 天
@@ -58,7 +59,6 @@ def _hash_password(password: str, salt: str) -> str:
 # ------------------------------------------------------------
 import re as _re
 
-WORKSPACE_DEFAULT = "默认"
 _WS_NAME_RE = _re.compile(r"^[\w一-鿿][\w一-鿿 ·\-（）()]{0,23}$")
 _WS_RESERVED = {"uploads", "knowledge", "con", "prn", "aux", "nul"}
 
@@ -70,7 +70,7 @@ def clean_workspace_name(name: str):
         return None
     if "/" in name or "\\" in name or name.startswith("."):
         return None
-    if name.lower() in _WS_RESERVED:
+    if name.lower() in _WS_RESERVED or _re.fullmatch(r"(?:com|lpt)[1-9¹²³]", name.lower()):
         return None
     if not _WS_NAME_RE.match(name):
         return None
@@ -98,6 +98,7 @@ class UserContext:
         self.uid = uid
         self.username = username
         self.dir = Path(user_dir)
+        check_entry(self.dir, directory=True, allow_missing=True)
         self.dir.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
 
@@ -124,9 +125,12 @@ class UserContext:
         ws_raw = str(self.settings.get("workspace_name") or "").strip()
         ws_name = clean_workspace_name(ws_raw) or WORKSPACE_DEFAULT
         ws_dir = self.dir / ws_name
-        if ws_dir.exists() and not ws_dir.is_dir():
+        try:
+            check_entry(ws_dir, directory=True, allow_missing=True)
+        except ValueError:
             ws_name = WORKSPACE_DEFAULT
             ws_dir = self.dir / ws_name
+            check_entry(ws_dir, directory=True, allow_missing=True)
         ws_dir.mkdir(parents=True, exist_ok=True)
         self.workspace_name = ws_name
         self.workspace_dir = ws_dir
@@ -170,10 +174,16 @@ class UserContext:
         clean = clean_workspace_name(name)
         if not clean:
             return False, "名称只能包含中文、字母、数字、空格和 - _ ·，1-24 个字符，不能叫 uploads / knowledge"
-        if clean == self.workspace_name:
-            return True, ""
         old = self.workspace_dir
         new = self.dir / clean
+        try:
+            check_entry(self.dir, directory=True)
+            check_entry(old, directory=True)
+            check_entry(new, directory=True, allow_missing=True)
+        except (ValueError, OSError):
+            return False, "此工作区目录不可用，请检查名称和权限"
+        if clean == self.workspace_name:
+            return True, ""
         if new.exists():
             if not new.is_dir():
                 return False, "这个名称已被占用，换一个吧"
@@ -397,7 +407,6 @@ def bind_user(ctx: UserContext):
     with _SCOPE_LOCK:
         saved = {
             "todo_file": getattr(_tools, "TODO_FILE", None),
-            "data_dir": getattr(_tools, "DATA_DIR", None),
             "kb": getattr(_tools, "kb", None),
             "settings": getattr(_tools, "settings", None),
             "watch": getattr(_tools, "watch", None),
@@ -406,11 +415,9 @@ def bind_user(ctx: UserContext):
             "mem_kb": getattr(_memory, "kb", None),
             "todo_llm": getattr(_todo, "llm", None),
             "email_settings": getattr(_emailer, "settings", None),
-            "workspace_name": getattr(_tools, "WORKSPACE_NAME", ""),
         }
         _tools.TODO_FILE = ctx.todos_file
-        _tools.DATA_DIR = str(ctx.workspace_dir)
-        _tools.WORKSPACE_NAME = ctx.workspace_name
+        workspace_token = current_workspace.set(ctx.workspace_dir)
         _tools.kb = ctx.kb
         _tools.settings = ctx.settings
         _tools.watch = ctx.watch
@@ -423,7 +430,7 @@ def bind_user(ctx: UserContext):
             yield ctx
         finally:
             _tools.TODO_FILE = saved["todo_file"]
-            _tools.DATA_DIR = saved["data_dir"]
+            current_workspace.reset(workspace_token)
             _tools.kb = saved["kb"]
             _tools.settings = saved["settings"]
             _tools.watch = saved["watch"]
@@ -432,4 +439,3 @@ def bind_user(ctx: UserContext):
             _memory.kb = saved["mem_kb"]
             _todo.llm = saved["todo_llm"]
             _emailer.settings = saved["email_settings"]
-            _tools.WORKSPACE_NAME = saved["workspace_name"]

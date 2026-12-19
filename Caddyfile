@@ -1,5 +1,10 @@
-# 把 your-domain.com 换成你自己的域名
-# 备案通过、DNS 指向服务器后，执行 `sudo systemctl reload caddy` 即可自动签发 HTTPS
-your-domain.com {
-    reverse_proxy 127.0.0.1:8000
+# 部署时由 Caddy 服务环境提供域名。未配置时仅使用 localhost 站点名。
+{$XIAOLI_DOMAIN:localhost} {
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options SAMEORIGIN
+	}
+	header /api/* >Cache-Control "private, no-store"
+	reverse_proxy 127.0.0.1:8000
 }

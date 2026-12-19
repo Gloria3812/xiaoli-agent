@@ -18,16 +18,11 @@ from pathlib import Path
 
 import requests
 
-from .config import DATA_DIR, TAVILY_API_KEY, TAVILY_URL, WEATHER_URL, TODO_FILE
+from .config import TAVILY_API_KEY, TAVILY_URL, WEATHER_URL, TODO_FILE
+from .workspace import current_workspace, workspace_path
 from .rag import kb
 from .watch import watch
 from .settings import settings
-
-# 确保 data 目录存在（放读写文件的地方）
-os.makedirs(DATA_DIR, exist_ok=True)
-
-# 当前用户的工作区名称（由多用户层在绑定用户时设置；文件工具只读写 DATA_DIR 即工作区）
-WORKSPACE_NAME = ""
 
 
 # ============================================================
@@ -165,21 +160,11 @@ TOOL_DEFS = [
 # 路径防护：只允许读写 data 目录里的文件
 # 防止模型（或用户）让它去读 C:\ 下不该读的东西
 # ============================================================
-def _safe_path(path: str) -> str:
-    """把相对路径拼到当前用户的工作区下，并确保结果没有"越界"。
-
-    比如有人传 "../../Windows/system32" 这种路径想往上跳，
-    拼完后一看不在工作区里，就立刻报错拒绝。
-    """
-    if os.path.isabs(path):
-        path = path.lstrip("/").lstrip("\\")
-    base = Path(DATA_DIR).resolve()
-    # 用 is_relative_to 判断层级，而不是字符串前缀：
-    # 字符串前缀会被 data_evil 这类"长得像"的目录骗过
-    full = (base / path).resolve()
-    if not full.is_relative_to(base):
-        raise ValueError(f"路径越界，禁止访问工作区以外的文件: {path}")
-    return str(full)
+def _safe_path(path: str) -> Path:
+    base = current_workspace.get()
+    if base is None:
+        raise ValueError("尚未绑定用户工作区")
+    return workspace_path(base, path)
 
 
 # ============================================================
@@ -307,7 +292,7 @@ def tool_create_file(path: str, content: str) -> str:
     os.makedirs(os.path.dirname(full), exist_ok=True)
     with open(full, "w", encoding="utf-8") as f:
         f.write(content)
-    ws = ("，保存在工作区「%s」" % WORKSPACE_NAME) if WORKSPACE_NAME else ""
+    ws = "，保存在工作区「%s」" % current_workspace.get().name
     return f"文件已创建：{path}（{len(content)} 字符{ws}）"
 
 
@@ -330,7 +315,13 @@ def tool_list_files(path: str = ".") -> str:
     except FileNotFoundError:
         return f"目录不存在：{path}"
     items.sort()
-    lines = [f"  {'📁' if os.path.isdir(os.path.join(full, i)) else '📄'} {i}" for i in items]
+    lines = []
+    for name in items:
+        try:
+            child = workspace_path(full, name)
+            lines.append(f"  {'📁' if child.is_dir() else '📄'} {name}")
+        except (OSError, ValueError):
+            continue
     return "\n".join(lines) if lines else "目录为空"
 
 
