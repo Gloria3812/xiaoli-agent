@@ -9,6 +9,7 @@
 """
 
 import json
+from .storage import save_json
 import os
 from datetime import datetime
 
@@ -31,8 +32,7 @@ class Inbox:
 
     def _save(self):
         os.makedirs(DATA_DIR, exist_ok=True)
-        with open(self.filepath, "w", encoding="utf-8") as f:
-            json.dump(self.items, f, ensure_ascii=False, indent=2)
+        save_json(self.filepath, self.items)
 
     def push(self, ntype: str, title: str, body: str, data: dict = None) -> dict:
         """添加一条通知。

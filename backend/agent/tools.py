@@ -11,6 +11,7 @@
 """
 
 import json
+from .storage import save_json, storage_lock
 import os
 import re
 from datetime import datetime
@@ -19,7 +20,7 @@ from pathlib import Path
 import requests
 
 from .config import TAVILY_API_KEY, TAVILY_URL, WEATHER_URL, TODO_FILE
-from .workspace import current_workspace, workspace_path
+from .workspace import create_document, current_workspace, workspace_path
 from .rag import kb
 from .watch import watch
 from .settings import settings
@@ -64,10 +65,11 @@ TOOL_DEFS = [
     # ── 文件操作 ──
     {"type": "function", "function": {
         "name": "create_file",
-        "description": "在用户的工作区里创建（或覆盖）一个文件并写入内容。用户问起时告诉TA文件保存在哪个工作区。",
+        "description": "在工作区创建文件，重名自动编号。仅在用户明确要求修改原文件时设置 overwrite=true。告知用户工具返回的实际保存路径。",
         "parameters": {"type": "object", "properties": {
             "path": {"type": "string", "description": "文件名，例如 '笔记.txt'"},
             "content": {"type": "string", "description": "要写入的内容"},
+            "overwrite": {"type": "boolean", "description": "仅明确修改原件时为 true，保留修改前的版本。默认 false。"},
         }, "required": ["path", "content"]},
     }},
     {"type": "function", "function": {
@@ -286,14 +288,13 @@ def _weather_advice(temp: int, desc: str, wind: int) -> str:
     return "；".join(advice)
 
 
-def tool_create_file(path: str, content: str) -> str:
-    """在工作区里创建文件"""
-    full = _safe_path(path)
-    os.makedirs(os.path.dirname(full), exist_ok=True)
-    with open(full, "w", encoding="utf-8") as f:
-        f.write(content)
-    ws = "，保存在工作区「%s」" % current_workspace.get().name
-    return f"文件已创建：{path}（{len(content)} 字符{ws}）"
+def tool_create_file(path: str, content: str, overwrite: bool = False) -> str:
+    base = current_workspace.get()
+    if base is None:
+        raise ValueError("尚未绑定用户工作区")
+    full, edited = create_document(base, path, content, overwrite)
+    action = "已修改" if edited else "已创建"
+    return f"文件{action}：{full.relative_to(base).as_posix()}\n{len(content)} 字符，保存在工作区「{base.name}」"
 
 
 def tool_read_file(path: str) -> str:
@@ -351,8 +352,7 @@ def _load_todos() -> list:
 
 def _save_todos(todos: list):
     os.makedirs(os.path.dirname(TODO_FILE), exist_ok=True)
-    with open(TODO_FILE, "w", encoding="utf-8") as f:
-        json.dump(todos, f, ensure_ascii=False, indent=2)
+    save_json(TODO_FILE, todos)
 
 
 def tool_todo_add(title: str, due: str = "") -> str:
@@ -390,6 +390,11 @@ def tool_todo_list() -> str:
 
 def tool_todo_done(todo_id: int) -> str:
     """标记某条待办为已完成"""
+    with storage_lock:
+        return _complete_todo(todo_id)
+
+
+def _complete_todo(todo_id):
     todos = _load_todos()
     for t in todos:
         if t["id"] == todo_id:

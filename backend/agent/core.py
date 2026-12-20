@@ -106,7 +106,7 @@ class PersonalAgent:
         try:
             return func(**args)
         except Exception as e:
-            return f"工具执行失败：{e}"
+            return f"工具执行失败（{type(e).__name__}），请检查输入或稍后重试"
 
     # ============================================================
     # 流式对话（主入口）
@@ -205,9 +205,7 @@ class PersonalAgent:
         """
         # ── 记忆判断 ──
         decision = self.memory.judge(user_input, ai_reply)
-        result = self.memory.apply(decision)
-        if result["action"] != "skipped":
-            print(f"🧠 记忆{result['action']}: {result.get('content', '')[:80]}")
+        self.memory.apply(decision)
 
         # ── 待办检测 ──
         from .tools import _load_todos, tool_todo_add
@@ -215,5 +213,4 @@ class PersonalAgent:
         todo_result = detect_todos(user_input, ai_reply, existing)
         if todo_result.get("has_todo"):
             for t in todo_result.get("todos", []):
-                msg = tool_todo_add(t["title"], t.get("due", ""))
-                print(f"📋 {msg}")
+                tool_todo_add(t["title"], t.get("due", ""))

@@ -33,6 +33,7 @@ import agent.memory as _memory
 import agent.todo as _todo
 import agent.emailer as _emailer
 from agent.workspace import WORKSPACE_DEFAULT, check_entry, current_workspace
+from agent.storage import save_json
 
 COOKIE_NAME = "xl_auth"
 TOKEN_TTL = 30 * 24 * 3600  # 30 天
@@ -81,6 +82,16 @@ def _now() -> float:
     return time.time()
 
 
+def api_config(settings, granted):
+    """没有自备凭据时，忽略历史配置中的自定义地址和模型。"""
+    from agent.config import DS_BASE_URL, DS_MODEL, DS_API_KEY
+    own = str(settings.get("api_key") or "").strip()
+    if not own:
+        return "", DS_API_KEY if granted else "", DS_BASE_URL, DS_MODEL
+    return (own, own, str(settings.get("api_base") or "").strip() or DS_BASE_URL,
+            str(settings.get("api_model") or "").strip() or DS_MODEL)
+
+
 class UserContext:
     """一个用户的全部运行时对象与数据路径"""
 
@@ -93,7 +104,6 @@ class UserContext:
         from agent.inbox import Inbox
         from agent.watch import WatchList
         from agent.core import PersonalAgent
-        from agent.config import DS_BASE_URL, DS_MODEL, DS_API_KEY
 
         self.uid = uid
         self.username = username
@@ -135,11 +145,8 @@ class UserContext:
         self.workspace_name = ws_name
         self.workspace_dir = ws_dir
 
-        self.own_key = str(self.settings.get("api_key") or "").strip()
-        key = self.own_key or (DS_API_KEY if self.api_granted else "")
+        self.own_key, key, base, model = api_config(self.settings, self.api_granted)
         self.has_key = bool(key)
-        base = str(self.settings.get("api_base") or "").strip() or DS_BASE_URL
-        model = str(self.settings.get("api_model") or "").strip() or DS_MODEL
         self.llm = LLM(api_key=key, base_url=base, model=model)
 
         self.memory = MemoryBank(self.memory_file)
@@ -184,6 +191,7 @@ class UserContext:
             return False, "此工作区目录不可用，请检查名称和权限"
         if clean == self.workspace_name:
             return True, ""
+        renamed = False
         if new.exists():
             if not new.is_dir():
                 return False, "这个名称已被占用，换一个吧"
@@ -191,14 +199,19 @@ class UserContext:
             try:
                 if old.is_dir():
                     old.rename(new)
+                    renamed = True
                 else:
                     new.mkdir(parents=True, exist_ok=True)
-            except Exception as e:
-                return False, "改名失败：%s" % e
-        new.mkdir(parents=True, exist_ok=True)
+            except OSError:
+                return False, "工作区改名失败，请检查目录权限"
+        try:
+            self.settings.set("workspace_name", clean)
+        except OSError:
+            if renamed:
+                new.rename(old)
+            return False, "无法保存工作区名称，已保留原目录"
         self.workspace_name = clean
         self.workspace_dir = new
-        self.settings.set("workspace_name", clean)
         return True, ""
 
 
@@ -213,12 +226,11 @@ class UserManager:
         self.lock = threading.RLock()
         self.data = {"users": {}, "tokens": {}, "legacy_claimed": False}
         if self.auth_file.exists():
-            try:
-                loaded = json.loads(self.auth_file.read_text(encoding="utf-8"))
-                if isinstance(loaded, dict):
-                    self.data.update(loaded)
-            except Exception:
-                pass
+            loaded = json.loads(self.auth_file.read_text(encoding="utf-8"))
+            if (not isinstance(loaded, dict) or not isinstance(loaded.get("users"), dict)
+                    or not isinstance(loaded.get("tokens", {}), dict)):
+                raise ValueError("账号索引损坏，已停止加载并保留原件")
+            self.data.update(loaded)
         self._contexts: dict[str, UserContext] = {}
         # 兼容旧账号：升级前能注册的账号都持有邀请码，默认保留共享 API 权限
         migrated = False
@@ -232,9 +244,7 @@ class UserManager:
 
     # ---------- 持久化 ----------
     def _save(self):
-        tmp = self.auth_file.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.data, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(tmp, self.auth_file)
+        save_json(self.auth_file, self.data)
 
     def _clean_tokens(self):
         now = _now()

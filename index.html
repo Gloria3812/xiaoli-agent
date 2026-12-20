@@ -1202,6 +1202,9 @@
   .app .ws-feedback{font-size:13px;margin-top:6px;}
   .app .ws-feedback:empty{display:none;}
   .app .ws-letter-count{display:block;text-align:right;font:11px var(--mono);opacity:.8;}
+  .app .ws-change .ws-version-hint{font-size:12px;line-height:1.6;opacity:.85;}
+  .app .ws-tools{flex-wrap:wrap;}
+  .app .ws-tools button{min-width:44px;}
   @media (max-width:760px), (max-width:960px) and (max-height:520px) and (pointer:coarse){
     .app .ws-panel{width:min(420px,92vw);padding:18px;max-height:78dvh;}
     .app .composer .ws-btn{max-width:130px;padding:4px 6px;}
@@ -2353,6 +2356,7 @@
         <div id="wsPreviewBody"></div>
         <div class="ws-tools" id="wsTools" hidden>
           <button type="button" id="wsEdit" data-op="edit">编辑</button>
+          <button type="button" id="wsHistory" data-op="restore" hidden>历史</button>
           <button type="button" data-op="rename">改名</button>
           <button type="button" data-op="move">移动</button>
           <button type="button" data-op="delete">删除</button>
@@ -2670,7 +2674,7 @@
 
           <article class="s-card">
             <div class="s-h"><span class="ico">⚙</span>API 配置</div>
-            <div class="s-sub">兼容 OpenAI 接口的服务都可以填；密钥只保存不回显，留空表示不修改。没填邀请码注册的账号需要填写自己的 Key 才能对话</div>
+            <div class="s-sub">共享额度使用站长设置的接口和模型。自定义服务需使用自己的密钥，更换地址时请重新填写密钥。</div>
             <div class="s-email-grid">
               <label class="s-field">接口地址<input id="sApiBase" type="text" placeholder="https://api.deepseek.com"></label>
               <label class="s-field">模型名<input id="sApiModel" type="text" placeholder="deepseek-chat"></label>
@@ -3627,9 +3631,10 @@
             thread.insertBefore(trace, bubble.parentElement);
           }
           finishRunningStep(trace, '结果：' + (evt.result || ''));
-          if (evt.name === 'create_file' && String(evt.result).startsWith('文件已创建')) {
+          const written = /^文件已(?:创建|修改)：([^\r\n]+)\r?\n/.exec(evt.result || '');
+          if (evt.name === 'create_file' && written) {
             try {
-              const path = JSON.parse(evt.input).path;
+              const path = written[1];
               const link = document.createElement('button');
               link.className = 'ws-result';
               link.textContent = '查看文件 · ' + path;
@@ -5680,13 +5685,14 @@ const workspace = (function () {
   const panel = modal.querySelector('.ws-panel');
   const tools = document.getElementById('wsTools');
   const editBtn = document.getElementById('wsEdit');
+  const historyBtn = document.getElementById('wsHistory');
   const change = document.getElementById('wsChange');
   const fields = document.getElementById('wsFields');
   const feedback = document.getElementById('wsFeedback');
   const cancel = document.getElementById('wsCancel');
   const apply = document.getElementById('wsApply');
   let folders = [], selected = null, saving = false;
-  const actions = {edit:'保存修改', rename:'确认改名', move:'移动到这里', delete:'永久删除'};
+  const actions = {edit:'保存修改', restore:'恢复此版本', rename:'确认改名', move:'移动到这里', delete:'永久删除'};
   let current = '', revision = 0, previewId = 0, imageUrl = '', origin = null;
   const hint = '单个文件最多 30 MB，同名文件会自动编号。';
   async function request(url, options) {
@@ -5787,6 +5793,7 @@ const workspace = (function () {
       if (id !== previewId) return;
       selected = data;
       editBtn.hidden = typeof data.content !== 'string' || !!data.truncated;
+      historyBtn.hidden = !data.history?.length;
       tools.hidden = false;
       previewBody.replaceChildren();
       downloadEl.href = url + '&download=1';
@@ -5888,6 +5895,35 @@ const workspace = (function () {
       };
       input.oninput();
       window.addEventListener('beforeunload', onLeave);
+    } else if (op === 'restore') {
+      input = field('select', '修改前的版本');
+      for (const item of selected.history) {
+        input.add(new Option(item.saved + ' · ' + fmtSize(item.size), item.id));
+      }
+      const contents = document.createElement('pre');
+      const hint = document.createElement('div');
+      hint.className = 'ws-version-hint';
+      hint.textContent = '保留最近 10 个版本。恢复前会先保存当前内容。';
+      fields.append(contents, hint);
+      let seq = 0;
+      input.onchange = async () => {
+        const id = ++seq;
+        apply.disabled = true;
+        feedback.textContent = '';
+        contents.textContent = '读取中…';
+        const query = new URLSearchParams({workspace:current, path, version:selected.version, snapshot:input.value});
+        try {
+          const d = await request('/api/workspace/version?' + query);
+          if (!input.isConnected || id !== seq) return;
+          contents.textContent = (d.content || '（空文件）') + (d.truncated ? '\n仅预览前 2 万字，恢复将写入完整内容。' : '');
+          apply.disabled = false;
+        } catch (err) {
+          if (!input.isConnected || id !== seq) return;
+          contents.textContent = '';
+          feedback.textContent = err.message;
+        }
+      };
+      input.onchange();
     } else if (op === 'rename') {
       input = field('input', '新文件名（含扩展名）');
       input.value = name;
@@ -5908,7 +5944,7 @@ const workspace = (function () {
       };
       input.onchange();
     } else {
-      fields.textContent = '确定删除「' + path + '」吗？这会永久删除工作区里的文件，无法撤销。';
+      fields.textContent = '确定删除「' + path + '」吗？这会永久删除文件及全部历史版本，无法撤销。';
     }
     const focusTarget = input && input.parentElement.hidden ? fields.querySelector('input') : input;
     (focusTarget || cancel).focus({preventScroll:true});
@@ -5952,6 +5988,7 @@ const workspace = (function () {
     const {path, version} = selected;
     const body = {action, path, version, workspace:current};
     if (action === 'edit') body.content = fields.querySelector('textarea').value;
+    if (action === 'restore') body.snapshot = fields.querySelector('select').value;
     if (action === 'rename') body.name = fields.querySelector('input').value;
     if (action === 'move') {
       const folder = fields.querySelector('select').value;
@@ -5968,7 +6005,7 @@ const workspace = (function () {
         headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
       });
       updateFileLinks(selected, result);
-      const done = {edit:'已保存修改',rename:'已改名',move:'已移动',delete:'已删除「' + path + '」'};
+      const done = {edit:'已保存修改',restore:'已恢复，恢复前的内容可在历史中查看',rename:'已改名',move:'已移动',delete:'已删除「' + path + '」'};
       await loadWorkspace(result.path, done[action]);
     } catch (err) {
       feedback.textContent = err.message || '操作失败，请重试';

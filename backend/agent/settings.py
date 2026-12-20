@@ -12,6 +12,7 @@ import json
 import os
 
 from .config import DATA_DIR, SETTINGS_FILE
+from .storage import save_json, storage_lock
 
 
 class Settings:
@@ -27,18 +28,24 @@ class Settings:
         if os.path.exists(self.filepath):
             with open(self.filepath, "r", encoding="utf-8") as f:
                 self.data = json.load(f)
+            if not isinstance(self.data, dict):
+                raise ValueError("设置文件格式异常，已保留原件")
 
     def _save(self):
         os.makedirs(DATA_DIR, exist_ok=True)
-        with open(self.filepath, "w", encoding="utf-8") as f:
-            json.dump(self.data, f, ensure_ascii=False, indent=2)
+        save_json(self.filepath, self.data)
 
     def get(self, key: str, default=None):
         return self.data.get(key, default)
 
     def set(self, key: str, value):
-        self.data[key] = value
-        self._save()
+        self.update({key: value})
+
+    def update(self, changes):
+        with storage_lock:
+            candidate = {**self.data, **changes}
+            save_json(self.filepath, candidate)
+            self.data = candidate
 
 
 # 全局实例（整个程序共用一个设置）

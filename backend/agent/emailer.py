@@ -10,6 +10,7 @@ QQ 邮箱要先去「设置 → 账户 → POP3/SMTP 服务」开启 SMTP 并生
 """
 
 import smtplib
+import ssl
 from email.mime.text import MIMEText
 from email.header import Header
 
@@ -31,31 +32,24 @@ def save_receiver_email(email: str) -> bool:
         return False
 
 
-def _smtp_sender(st=None) -> str:
-    """发件邮箱：设置里填的优先，没填就用 config.py 里的兜底"""
-    return ((st or settings).get("smtp_sender") or "").strip() or EMAIL_SENDER
-
-
-def _smtp_host(st=None) -> str:
-    """SMTP 服务器：设置里填的优先，没填默认 QQ"""
-    return ((st or settings).get("smtp_host") or "").strip() or SMTP_HOST
-
-
-def _smtp_port(st=None) -> int:
+def _smtp_config(st=None):
+    """发件人、服务器和授权码作为一组读取，防止使用不同来源的配置。"""
+    st = st or settings
+    data = st.data if hasattr(st, "data") else st
+    code = (data.get("smtp_auth_code") or "").strip()
+    if not code:
+        return SMTP_HOST, SMTP_PORT, EMAIL_SENDER, EMAIL_AUTH_CODE
     try:
-        return int((st or settings).get("smtp_port") or SMTP_PORT)
-    except Exception:
-        return SMTP_PORT
-
-
-def _smtp_auth_code(st=None) -> str:
-    """SMTP 授权码：设置里填的优先，没填就用 config.py 里的兜底"""
-    return ((st or settings).get("smtp_auth_code") or "").strip() or EMAIL_AUTH_CODE
+        port = int(data.get("smtp_port") or SMTP_PORT)
+    except (ValueError, TypeError):
+        port = SMTP_PORT
+    return ((data.get("smtp_host") or "").strip() or SMTP_HOST, port,
+            (data.get("smtp_sender") or "").strip(), code)
 
 
 def smtp_configured(st=None) -> bool:
     """SMTP 是否已配齐（服务器 + 发件邮箱 + 授权码）"""
-    return bool(_smtp_host(st) and _smtp_sender(st) and _smtp_auth_code(st))
+    return all(_smtp_config(st))
 
 
 def md_to_html(text: str) -> str:
@@ -76,19 +70,17 @@ def send_email(subject: str, body_html: str, st=None) -> str:
     receiver = get_receiver_email(st)
     if not receiver:
         return "[跳过] 未绑定接收邮箱"
-    sender = _smtp_sender(st)
-    auth_code = _smtp_auth_code(st)
-    if not smtp_configured(st):
+    host, port, sender, auth_code = _smtp_config(st)
+    if not all((host, port, sender, auth_code)):
         return "[跳过] 未配置 SMTP（在设置里填发件邮箱 / SMTP 授权码）"
     try:
         msg = MIMEText(body_html, "html", "utf-8")
         msg["Subject"] = Header(subject, "utf-8")
         msg["From"] = sender
         msg["To"] = receiver
-        server = smtplib.SMTP_SSL(_smtp_host(st), _smtp_port(st), timeout=15)
-        server.login(sender, auth_code)
-        server.sendmail(sender, [receiver], msg.as_string())
-        server.quit()
+        with smtplib.SMTP_SSL(host, port, timeout=15, context=ssl.create_default_context()) as server:
+            server.login(sender, auth_code)
+            server.sendmail(sender, [receiver], msg.as_string())
         return "✅ 邮件已发送"
     except Exception as e:
-        return f"[失败] 邮件发送出错: {e}"
+        return f"[失败] 邮件发送出错（{type(e).__name__}）"

@@ -15,6 +15,7 @@
 """
 
 import json
+from .storage import save_json
 import os
 import threading
 import time
@@ -46,8 +47,7 @@ class WatchList:
 
     def _save(self):
         os.makedirs(DATA_DIR, exist_ok=True)
-        with open(self.filepath, "w", encoding="utf-8") as f:
-            json.dump(self.keywords, f, ensure_ascii=False, indent=2)
+        save_json(self.filepath, self.keywords)
 
     def all(self) -> list[str]:
         return self.keywords
@@ -92,8 +92,7 @@ class WatchMonitor:
 
     def _save_state(self):
         os.makedirs(DATA_DIR, exist_ok=True)
-        with open(WATCH_STATE_FILE, "w", encoding="utf-8") as f:
-            json.dump(self._state, f, ensure_ascii=False, indent=2)
+        save_json(WATCH_STATE_FILE, self._state)
 
     # ── 启动 ──
     def start(self):
@@ -109,7 +108,7 @@ class WatchMonitor:
                 try:
                     fn()
                 except Exception as e:
-                    print(f"⚠️ 主动监控 {fn.__name__} 失败：{e}")
+                    print(f"⚠️ 主动监控 {fn.__name__} 失败：{type(e).__name__}")
             self._save_state()
             time.sleep(self.interval)
 

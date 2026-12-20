@@ -102,7 +102,7 @@ class RAGKnowledge:
                     raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:120]}")
                 rows.append(resp.json()["data"][0]["embedding"])
             except Exception as e:
-                print(f"⚠️ embedding 失败（已降级为关键词检索）：{e}")
+                print(f"⚠️ embedding 失败（已降级为关键词检索）：{type(e).__name__}")
                 rows.append([0.0] * EMBED_DIM)
                 ok = False
         return np.array(rows, dtype=np.float32), ok

@@ -23,6 +23,7 @@ import asyncio
 import base64
 import io
 import json
+import logging
 import os
 import re
 import sys
@@ -31,8 +32,8 @@ import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 from uuid import uuid4
+from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -48,13 +49,16 @@ if str(OLD_ROOT) not in sys.path:
 import agent.core as _core                    # noqa: E402
 import agent.tools as _tools                  # noqa: E402
 from agent.workspace import current_workspace, workspace_path  # noqa: E402
+from agent.workspace import (delete_with_history, file_lock, history, move_with_history,
+                             replace_with_history, version_bytes)
+from agent.storage import save_json, storage_lock
 import agent.todo as _todo                    # noqa: E402
 import agent.memory as _memory                # noqa: E402
 from agent.core import PersonalAgent          # noqa: E402
 from agent.sessions import sessions as old_sessions  # 模块里的全局实例  # noqa: E402
 from agent.memory import memory as old_memory  # noqa: E402
 from agent.config import PUSH_NEWS_TIME, PUSH_ENCOURAGE_TIME, HOME_CITY  # noqa: E402
-from agent.config import DS_BASE_URL, DS_MODEL, DS_API_KEY  # noqa: E402
+from agent.config import DS_BASE_URL, DS_MODEL  # noqa: E402
 from agent.settings import settings as old_settings  # noqa: E402
 from agent.scheduler import Scheduler         # noqa: E402
 from agent.pusher import generate_news, generate_encouragement  # noqa: E402
@@ -63,7 +67,7 @@ from agent.llm import llm as old_llm           # noqa: E402
 from agent.inbox import inbox as old_inbox     # noqa: E402
 import agent.emailer as _emailer               # noqa: E402
 from multiuser import (                        # noqa: E402
-    COOKIE_NAME, TOKEN_TTL, UserContext, UserManager, bind_user,
+    COOKIE_NAME, TOKEN_TTL, UserContext, UserManager, api_config, bind_user,
 )
 
 # ------------------------------------------------------------
@@ -161,15 +165,16 @@ async def require_ctx(request: Request):
 
 def _load(path: Path, default):
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except Exception:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
         return default
+    if not isinstance(data, type(default)):
+        raise ValueError("数据文件格式错误，已保留原件")
+    return data
 
 
 def _save(path: Path, obj):
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(path)
+    save_json(path, obj)
 
 # ------------------------------------------------------------
 # 待办日期规范化：标题里不留「明天/今天」这类相对词，日期统一落到 due
@@ -205,6 +210,11 @@ _orig_todo_add = _tools.tool_todo_add
 
 
 def _todo_add(title: str, due: str = "") -> str:
+    with storage_lock:
+        return _update_or_add_todo(title, due)
+
+
+def _update_or_add_todo(title, due):
     t = _norm_todo_title(title)
     # 同名且未完成的待办已存在时：更新截止日期，而不是拒绝新增
     # （旧版逻辑直接回"已存在"，日期永远停在第一次创建那天）
@@ -709,23 +719,6 @@ agent = PersonalAgent()
 _chat_lock = asyncio.Lock()
 
 
-def _apply_api_settings():
-    """把可视化配置里的 API 地址/模型/密钥应用到运行时（没有配置就保持原样）。"""
-    base = str(old_settings.get("api_base") or "").strip()
-    model = str(old_settings.get("api_model") or "").strip()
-    key = str(old_settings.get("api_key") or "").strip()
-    if not (base or model or key):
-        return
-    try:
-        from openai import OpenAI
-        old_llm.model = model or DS_MODEL
-        old_llm.client = OpenAI(api_key=key or DS_API_KEY, base_url=base or DS_BASE_URL)
-    except Exception:
-        pass
-
-
-_apply_api_settings()
-
 # 后台主动服务：和旧 server.py 一样，每天定时推资讯/晚安，并轮询待办与关键词监控
 _scheduler = Scheduler()
 _scheduler.register(PUSH_NEWS_TIME[0], PUSH_NEWS_TIME[1], "news", generate_news)
@@ -801,7 +794,7 @@ def _push_news(ctx: UserContext) -> bool:
     try:
         digest = ctx.llm.chat_simple(prompt, temperature=0.5).strip()
     except Exception as e:
-        print(f"⚠️ 资讯摘要 LLM 失败：{e}")
+        print(f"⚠️ 资讯摘要 LLM 失败：{type(e).__name__}")
         digest = "\n".join(f"- {c['title']} {c['url']}" for c in candidates[:6])
 
     ctx.inbox.push("news", "今日资讯 · " + " · ".join(interests), digest)
@@ -836,7 +829,7 @@ def _push_encourage(ctx: UserContext) -> bool:
     try:
         text = ctx.llm.chat_simple(prompt, temperature=0.9).strip()
     except Exception as e:
-        print(f"⚠️ 鼓励语 LLM 失败：{e}")
+        print(f"⚠️ 鼓励语 LLM 失败：{type(e).__name__}")
         text = "晚安。今天的你已经做得很好了，明天继续加油。"
 
     ctx.inbox.push("encourage", "晚安 · " + now.strftime("%m月%d日"), text)
@@ -853,21 +846,33 @@ def _run_push(kind: str, force: bool = False):
     for uid in list(users.data.get("users", {}).keys()):
         try:
             ctx = users.context(uid)
-            if not ctx:
+            if not ctx or not ctx.has_key:
                 continue
             with _push_state_lock:
                 state = _load(PUSH_STATE_FILE, {})
-            if not force and state.get(uid, {}).get(kind) == today:
-                continue
+                account = state.setdefault(uid, {})
+                if not force and account.get(kind) == today:
+                    continue
+                if kind == "news" and not force:
+                    attempt = account.get("news_attempt", {})
+                    if attempt.get("day") != today:
+                        attempt = {"day": today, "count": 0}
+                    if attempt["count"] >= 3 or time.time() < attempt.get("next", 0):
+                        continue
+                    # 调用前写盘，服务重启也遵守每日上限。
+                    attempt["next"] = time.time() + 900 * (2 ** attempt["count"])
+                    attempt["count"] += 1
+                    account["news_attempt"] = attempt
+                    _save(PUSH_STATE_FILE, state)
             ok = _push_news(ctx) if kind == "news" else _push_encourage(ctx)
             if ok:
                 with _push_state_lock:
                     state = _load(PUSH_STATE_FILE, {})
                     state.setdefault(uid, {})[kind] = today
                     _save(PUSH_STATE_FILE, state)
-                print(f"📨 {kind} pushed → {ctx.username}")
+                print(f"📨 {kind} pushed")
         except Exception as e:  # noqa: BLE001
-            print(f"⚠️ {kind} push failed for {uid}: {e}")
+            print(f"⚠️ {kind} push failed: {type(e).__name__}")
 
 
 def _parse_due(due):
@@ -908,7 +913,7 @@ def _run_todo_reminders():
             todos = _load(path, [])
             if not isinstance(todos, list):
                 continue
-            changed = False
+            reminded = set()
             for t in todos:
                 if t.get("done") or t.get("reminded_at"):
                     continue
@@ -918,12 +923,18 @@ def _run_todo_reminders():
                 # 超过 24 小时的旧待办只标记，不补发，避免一次涌入
                 if (now - dt).total_seconds() <= 86400:
                     _send_todo_reminder(ctx, t)
-                t["reminded_at"] = now.isoformat()[:19]
-                changed = True
-            if changed:
-                _save(path, todos)
+                reminded.add((t.get("id"), t.get("created_at"), t.get("title"), t.get("due")))
+            if reminded:
+                # 邮件发送期间不持锁。只向仍匹配的待办合并提醒时间。
+                with storage_lock:
+                    latest = _load(path, [])
+                    for t in latest:
+                        key = (t.get("id"), t.get("created_at"), t.get("title"), t.get("due"))
+                        if key in reminded and not t.get("done") and not t.get("reminded_at"):
+                            t["reminded_at"] = now.isoformat()[:19]
+                    _save(path, latest)
         except Exception as e:  # noqa: BLE001
-            print(f"⚠️ todo reminder failed for {uid}: {e}")
+            print(f"⚠️ todo reminder failed: {type(e).__name__}")
 
 
 def _push_loop():
@@ -947,7 +958,44 @@ async def lifespan(app: FastAPI):
     yield
 
 
+class _AccessLogFilter(logging.Filter):
+    def filter(self, record):
+        # Uvicorn 默认的第 3 个字段带查询串，含工作区路径、附件名等。
+        if isinstance(record.args, tuple) and len(record.args) == 5:
+            addr, method, uri, protocol, status = record.args
+            path = str(uri).partition("?")[0]
+            if path.startswith(("/music/", "/custom-themes/")):
+                path = "/" + path.split("/")[1] + "/-"
+            record.args = (addr, method, path, protocol, status)
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(_AccessLogFilter())
+_REQUIRE_HTTPS = os.environ.get("XIAOLI_REQUIRE_HTTPS", "").strip() == "1"
+
+
+class _TransportPolicy:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        path = scope["path"]
+        if _REQUIRE_HTTPS and scope.get("scheme") != "https" and path != "/api/health":
+            error = JSONResponse({"error": "请使用 HTTPS 访问小璃"}, status_code=403)
+            return await error(scope, receive, send)
+
+        async def private_send(message):
+            if message["type"] == "http.response.start" and path.startswith("/api/"):
+                headers = [(k, v) for k, v in message.get("headers", []) if k.lower() != b"cache-control"]
+                message["headers"] = headers + [(b"cache-control", b"private, no-store")]
+            await send(message)
+        await self.app(scope, receive, private_send)
+
+
 app = FastAPI(title="Xiao Li", docs_url=None, redoc_url=None, lifespan=lifespan)
+app.add_middleware(_TransportPolicy)
 
 @app.get("/api/persona")
 def get_persona(ctx: UserContext = Depends(require_ctx)):
@@ -1027,12 +1075,14 @@ async def set_email_settings(request: Request, ctx: UserContext = Depends(requir
         port = 465
     if port < 1 or port > 65535:
         port = 465
-    ctx.settings.set("email", receiver)
-    ctx.settings.set("smtp_sender", sender)
-    ctx.settings.set("smtp_host", host or "smtp.qq.com")
-    ctx.settings.set("smtp_port", port)
+    changes = {"email": receiver, "smtp_sender": sender, "smtp_host": host or "smtp.qq.com",
+               "smtp_port": port}
+    if not code and ctx.settings.get("smtp_auth_code"):
+        if any(ctx.settings.get(k) != changes[k] for k in ("smtp_sender", "smtp_host", "smtp_port")):
+            return JSONResponse({"error": "更换发件人或邮件服务器时，请重新填写授权码"}, status_code=400)
     if code:
-        ctx.settings.set("smtp_auth_code", code)
+        changes["smtp_auth_code"] = code
+    ctx.settings.update(changes)
     with bind_user(ctx):
         configured = _emailer.smtp_configured()
     return {"ok": True, "configured": configured}
@@ -1051,12 +1101,12 @@ def email_test(ctx: UserContext = Depends(require_ctx)):
 # ------------------------------------------------------------
 @app.get("/api/api-settings")
 def get_api_settings(ctx: UserContext = Depends(require_ctx)):
-    own = bool(str(ctx.settings.get("api_key") or "").strip())
+    own, _, base, model = api_config(ctx.settings, ctx.api_granted)
     return {
-        "base": ctx.settings.get("api_base", "") or DS_BASE_URL,
-        "model": ctx.settings.get("api_model", "") or DS_MODEL,
+        "base": base,
+        "model": model,
         "hasKey": bool(ctx.has_key),
-        "ownKey": own,
+        "ownKey": bool(own),
         "granted": bool(ctx.api_granted),
     }
 
@@ -1069,18 +1119,32 @@ async def set_api_settings(request: Request, ctx: UserContext = Depends(require_
         return JSONResponse({"error": "请求体不是合法 JSON"}, status_code=400)
     if not isinstance(body, dict):
         return JSONResponse({"error": "格式不对"}, status_code=400)
-    base = str(body.get("base") or "").strip()[:300] or DS_BASE_URL
-    model = str(body.get("model") or "").strip()[:120] or DS_MODEL
-    key = str(body.get("key") or "").strip()[:300]
-    ctx.settings.set("api_base", base)
-    ctx.settings.set("api_model", model)
+    base = str(body.get("base") or "").strip() or DS_BASE_URL
+    model = str(body.get("model") or "").strip() or DS_MODEL
+    key = str(body.get("key") or "").strip()
+    own, _, old_base, _ = api_config(ctx.settings, ctx.api_granted)
+    if len(base) > 300 or len(model) > 120 or len(key) > 1024:
+        return JSONResponse({"error": "接口地址、模型或密钥过长"}, status_code=400)
+    if not key and base.rstrip("/") != old_base.rstrip("/"):
+        return JSONResponse({"error": "更换接口地址时，请重新填写自己的 API Key"}, status_code=400)
+    if not (key or own) and model != DS_MODEL:
+        return JSONResponse({"error": "自定义模型需要使用自己的 API Key"}, status_code=400)
+    changes = {"api_base": base, "api_model": model}
     if key:
-        ctx.settings.set("api_key", key)
+        changes["api_key"] = key
+    own, effective, base, model = api_config({**ctx.settings.data, **changes}, ctx.api_granted)
     from agent.llm import LLM
-    ctx.own_key = str(ctx.settings.get("api_key") or "").strip()
-    current_key = ctx.own_key or (DS_API_KEY if ctx.api_granted else "")
-    ctx.has_key = bool(current_key)
-    ctx.llm = LLM(api_key=current_key, base_url=base, model=model)
+    try:
+        url = urlsplit(base)
+        if (url.scheme not in ("https", "http") or not url.hostname or url.username is not None
+                or url.query or url.fragment or any(c.isspace() for c in base)
+                or "\\" in base or url.port == 0):
+            raise ValueError
+        client = LLM(api_key=effective, base_url=base, model=model)
+    except Exception:
+        return JSONResponse({"error": "请输入有效的 API 接口地址"}, status_code=400)
+    ctx.settings.update(changes)
+    ctx.own_key, ctx.has_key, ctx.llm = own, bool(effective), client
     ctx.agent.llm = ctx.llm
     return {"ok": True, "model": ctx.llm.model, "hasKey": ctx.has_key,
             "ownKey": bool(ctx.own_key), "granted": bool(ctx.api_granted)}
@@ -1091,10 +1155,10 @@ def api_test(ctx: UserContext = Depends(require_ctx)):
     if not ctx.has_key:
         return {"ok": False, "message": "尚未配置 API Key，请先填写并保存"}
     try:
-        txt = ctx.llm.chat_simple("只回复两个字：连通", temperature=0)
-        return {"ok": True, "message": "连接正常：" + (txt or "").strip()[:20]}
-    except Exception as e:
-        return {"ok": False, "message": "连接失败：" + str(e)[:150]}
+        ctx.llm.chat_simple("只回复两个字：连通", temperature=0)
+        return {"ok": True, "message": "连接正常"}
+    except Exception:
+        return {"ok": False, "message": "连接失败，请检查接口地址、模型、密钥和额度"}
 
 
 # ------------------------------------------------------------
@@ -1156,7 +1220,8 @@ async def set_workspace(request: Request, ctx: UserContext = Depends(require_ctx
     except Exception:
         return JSONResponse({"error": "请求体不是合法 JSON"}, status_code=400)
     name = str(body.get("name") or "").strip() if isinstance(body, dict) else ""
-    ok, err = ctx.set_workspace_name(name)
+    with file_lock:
+        ok, err = ctx.set_workspace_name(name)
     if not ok:
         return JSONResponse({"error": err}, status_code=400)
     return {"ok": True, "name": ctx.workspace_name}
@@ -1175,6 +1240,11 @@ def _check_workspace_name_part(name: str):
 
 
 def _store_workspace_file(ctx: UserContext, name: str, data: bytearray):
+    with file_lock:
+        return _write_upload(ctx, name, data)
+
+
+def _write_upload(ctx: UserContext, name: str, data: bytearray):
     base = ctx.workspace_dir
     if len(get_workspace(ctx)["files"]) >= 200:
         raise HTTPException(409, "工作区已有 200 个文件，暂时无法继续上传")
@@ -1256,8 +1326,10 @@ def get_workspace_file(path: str = "", download: int = 0, workspace: str = "",
         return FileResponse(str(fp), filename=fp.name, media_type="application/octet-stream",
                             headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
     try:
-        return {"path": rel, "version": _file_version(fp), **_workspace_preview(fp)}
-    except OSError:
+        with file_lock:
+            return {"path": rel, "version": _file_version(fp), "history": history(base, fp),
+                    **_workspace_preview(fp)}
+    except (OSError, ValueError):
         raise HTTPException(409, "读取失败，请刷新文件列表")
 
 
@@ -1266,7 +1338,22 @@ def _check_file_version(fp: Path, version: str):
         raise HTTPException(409, "文件已更改或已移走，请重新打开后再操作")
 
 
-def _edit_workspace_text(fp: Path, version: str, content: str):
+@app.get("/api/workspace/version")
+def get_workspace_version(path: str, workspace: str, version: str, snapshot: str,
+                          ctx: UserContext = Depends(require_ctx)):
+    if workspace != ctx.workspace_name:
+        raise HTTPException(409, "当前工作区已变化")
+    try:
+        with file_lock:
+            fp = workspace_path(ctx.workspace_dir, path)
+            _check_file_version(fp, version)
+            data = version_bytes(ctx.workspace_dir, fp, snapshot).decode("utf-8-sig")
+            return {"content": data[:_WS_TEXT_LIMIT], "truncated": len(data) > _WS_TEXT_LIMIT}
+    except (OSError, ValueError):
+        raise HTTPException(404, "历史版本不可用，请重新打开文件")
+
+
+def _edit_workspace_text(base: Path, fp: Path, version: str, content: str):
     if not isinstance(content, str) or re.search(r"[\x00-\x08\x0b\x0e-\x1f]", content):
         raise HTTPException(400, "只能保存文本内容")
     content = content.replace("\r\n", "\n").replace("\r", "\n")
@@ -1281,14 +1368,8 @@ def _edit_workspace_text(fp: Path, version: str, content: str):
     raw = fp.read_bytes()
     encoding = "utf-8-sig" if raw.startswith(b"\xef\xbb\xbf") else "utf-8"
     newline = "\r\n" if b"\r\n" in raw else ("\r" if b"\r" in raw else "\n")
-    with NamedTemporaryFile(dir=fp.parent, prefix=".edit-", delete=False) as temp:
-        staged = Path(temp.name)
-    try:
-        staged.write_bytes(content.replace("\n", newline).encode(encoding))
-        _check_file_version(fp, version)
-        staged.replace(fp)
-    finally:
-        staged.unlink(missing_ok=True)
+    _check_file_version(fp, version)
+    replace_with_history(base, fp, content.replace("\n", newline).encode(encoding))
 
 
 def _move_workspace_file(base: Path, source: Path, folder: str, name: str):
@@ -1303,22 +1384,18 @@ def _move_workspace_file(base: Path, source: Path, folder: str, name: str):
     if dest.exists():
         raise HTTPException(409, "目标位置已有同名文件或文件夹，请换个名称")
     dest.parent.mkdir(parents=True, exist_ok=True)
-    # Windows 的 rename 不覆盖已有文件。POSIX 上先排他创建新名称。
-    if os.name == "nt":
-        source.rename(dest)
-    else:
-        os.link(source, dest)
-        try:
-            source.unlink()
-        except OSError:
-            dest.unlink()
-            raise
+    move_with_history(base, source, dest)
     return dest
 
 
 @app.patch("/api/workspace/file")
 @app.delete("/api/workspace/file")
 def change_workspace_file(request: Request, body: dict, ctx: UserContext = Depends(require_ctx)):
+    with file_lock:
+        return _change_file(request.method, body, ctx)
+
+
+def _change_file(method, body, ctx):
     if body.get("workspace") != ctx.workspace_name:
         raise HTTPException(409, "当前工作区已变化，请重新打开工作区")
     base, path, version = ctx.workspace_dir, body.get("path"), body.get("version")
@@ -1329,14 +1406,17 @@ def change_workspace_file(request: Request, body: dict, ctx: UserContext = Depen
         if fp.relative_to(base).as_posix() != path:
             raise HTTPException(400, "请使用文件列表中显示的路径")
         _check_file_version(fp, version)
-        if request.method == "DELETE":
+        if method == "DELETE":
             if body.get("confirm") != path:
                 raise HTTPException(400, "请确认要删除的文件")
-            fp.unlink()
+            delete_with_history(base, fp)
             return {"deleted": path}
         action = body.get("action")
         if action == "edit":
-            _edit_workspace_text(fp, version, body.get("content"))
+            _edit_workspace_text(base, fp, version, body.get("content"))
+        elif action == "restore":
+            data = version_bytes(base, fp, body.get("snapshot"))
+            replace_with_history(base, fp, data)
         elif action == "rename":
             parent = fp.parent.relative_to(base)
             fp = _move_workspace_file(base, fp, parent.as_posix() if parent.parts else "", body.get("name"))
@@ -1404,7 +1484,7 @@ def list_themes():
 
 
 @app.post("/api/themes")
-async def add_theme(request: Request):
+async def add_theme(request: Request, ctx: UserContext = Depends(require_ctx)):
     try:
         body = await request.json()
     except Exception:
@@ -1431,7 +1511,7 @@ async def add_theme(request: Request):
 
 
 @app.delete("/api/themes/{tid}")
-def delete_theme(tid: str):
+def delete_theme(tid: str, ctx: UserContext = Depends(require_ctx)):
     themes = _load(THEMES_FILE, [])
     if not isinstance(themes, list):
         themes = []
@@ -1551,6 +1631,8 @@ def _bind_globals(ctx: UserContext) -> dict:
     global _understanding_cache, _emotion_cache, _interest_map_cache
     global _understanding_dirty, _persona_state
     saved = {
+        "bound_data": (old_sessions.sessions, old_sessions.active_id, old_memory.memories,
+                       old_settings.data, old_inbox.items),
         "sessions_file": old_sessions.filepath,
         "memory_file": old_memory.filepath,
         "settings_file": old_settings.filepath,
@@ -1578,6 +1660,20 @@ def _bind_globals(ctx: UserContext) -> dict:
         "llm_model": old_llm.model,
         "llm_has_key": getattr(old_llm, "has_key", True),
     }
+    # 若某份数据损坏，先撤销部分绑定，避免污染下一次请求。
+    saved["workspace_token"] = current_workspace.set(ctx.workspace_dir)
+    try:
+        _install_user(ctx)
+    except Exception:
+        _unbind_globals(saved, ctx, commit_cache=False)
+        raise
+    return saved
+
+
+def _install_user(ctx):
+    global INTEREST_MAP_FILE, UNDERSTANDING_FILE, EMOTION_FILE
+    global _understanding_cache, _emotion_cache, _interest_map_cache
+    global _understanding_dirty, _persona_state
     old_sessions.filepath = ctx.sessions_file
     old_sessions.sessions = {}
     old_sessions.active_id = None
@@ -1619,19 +1715,20 @@ def _bind_globals(ctx: UserContext) -> dict:
     old_llm.client = ctx.llm.client
     old_llm.model = ctx.llm.model
     old_llm.has_key = bool(ctx.has_key)
-    saved["workspace_token"] = current_workspace.set(ctx.workspace_dir)
-    return saved
 
 
-def _unbind_globals(saved: dict, ctx: UserContext):
+def _unbind_globals(saved: dict, ctx: UserContext, commit_cache=True):
     global INTEREST_MAP_FILE, UNDERSTANDING_FILE, EMOTION_FILE
     global _understanding_cache, _emotion_cache, _interest_map_cache
     global _understanding_dirty, _persona_state
     # 把本请求产生的缓存交还给该用户
-    ctx.understanding_cache = _understanding_cache
-    ctx.emotion_cache = _emotion_cache
-    ctx.interest_map_cache = _interest_map_cache
-    ctx.understanding_dirty = _understanding_dirty
+    if commit_cache:
+        ctx.understanding_cache = _understanding_cache
+        ctx.emotion_cache = _emotion_cache
+        ctx.interest_map_cache = _interest_map_cache
+        ctx.understanding_dirty = _understanding_dirty
+    (old_sessions.sessions, old_sessions.active_id, old_memory.memories,
+     old_settings.data, old_inbox.items) = saved["bound_data"]
     old_sessions.filepath = saved["sessions_file"]
     old_memory.filepath = saved["memory_file"]
     old_settings.filepath = saved["settings_file"]
@@ -1660,7 +1757,7 @@ def _unbind_globals(saved: dict, ctx: UserContext):
     old_llm.has_key = saved.get("llm_has_key", True)
 
 
-_SECURE_COOKIE = os.environ.get("XIAOLI_SECURE_COOKIE", "").strip() == "1"
+_SECURE_COOKIE = _REQUIRE_HTTPS or os.environ.get("XIAOLI_SECURE_COOKIE", "").strip() == "1"
 _login_fails: dict = {}
 _login_fails_lock = threading.Lock()
 
@@ -1896,7 +1993,7 @@ async def chat(request: Request, ctx: UserContext = Depends(require_ctx)):
                     for ev in ctx.agent.chat_stream(prompt_text):
                         put(ev)
             except Exception as e:  # noqa: BLE001
-                put({"type": "__error__", "message": str(e)})
+                put({"type": "__error__", "message": "对话暂时中断，请检查接口配置或稍后重试"})
             finally:
                 # 不管客户端是否还在，都把历史存下来
                 try:
@@ -2084,8 +2181,8 @@ async def delete_music(request: Request, ctx: UserContext = Depends(require_ctx)
     if fp.is_file() and fp.suffix.lower() in AUDIO_EXT:
         try:
             fp.unlink()
-        except Exception as e:
-            return JSONResponse({"error": str(e)}, status_code=400)
+        except OSError:
+            return JSONResponse({"error": "音乐文件删除失败，请稍后重试"}, status_code=400)
     return {"ok": True}
 
 
@@ -2127,6 +2224,11 @@ async def toggle_todo(request: Request, ctx: UserContext = Depends(require_ctx))
     except Exception:
         return JSONResponse({"error": "请求体不是合法 JSON"}, status_code=400)
     tid = body.get("id")
+    with storage_lock:
+        return _toggle_todo(tid)
+
+
+def _toggle_todo(tid):
     from agent.tools import _load_todos, _save_todos
     todos = _load_todos()
     for t in todos:
@@ -2153,6 +2255,11 @@ async def add_todo(request: Request, ctx: UserContext = Depends(require_ctx)):
         return JSONResponse({"error": "待办内容不能为空"}, status_code=400)
     if due and not _parse_due(due):
         return JSONResponse({"error": "时间格式不对"}, status_code=400)
+    with storage_lock:
+        return _add_todo(ctx, title, due)
+
+
+def _add_todo(ctx, title, due):
     path = Path(ctx.todos_file)
     todos = _load(path, [])
     if not isinstance(todos, list):
@@ -2317,7 +2424,7 @@ def get_weather(ctx: UserContext = Depends(require_ctx)):
         _weather_cache["at"] = time.time()
         return cached
     prev = _weather_cache["data"]
-    if prev and time.time() - _weather_cache["at"] < 1800:
+    if prev and prev.get("city") == city and time.time() - _weather_cache["at"] < 1800:
         return dict(prev, cached=True)
     data["city"] = city
     return data

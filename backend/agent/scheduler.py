@@ -11,6 +11,7 @@
 """
 
 import json
+from .storage import save_json
 import os
 import threading
 from datetime import datetime
@@ -36,13 +37,12 @@ class Scheduler:
         try:
             with open(SCHEDULER_FILE, "r", encoding="utf-8") as f:
                 self.last_run = json.load(f)
-        except Exception:
+        except FileNotFoundError:
             self.last_run = {}
 
     def _save_state(self):
         os.makedirs(DATA_DIR, exist_ok=True)
-        with open(SCHEDULER_FILE, "w", encoding="utf-8") as f:
-            json.dump(self.last_run, f, ensure_ascii=False, indent=2)
+        save_json(SCHEDULER_FILE, self.last_run)
 
     # ── 启动主循环 ──
     def start(self):
@@ -65,7 +65,7 @@ class Scheduler:
                     try:
                         func()
                     except Exception as e:
-                        print(f"⏰ 任务 {name} 执行失败：{e}")
+                        print(f"⏰ 任务 {name} 执行失败：{type(e).__name__}")
             self._stop.wait(20)
 
     # ── 状态查询（前端展示用）──

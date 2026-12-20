@@ -16,6 +16,7 @@
 """
 
 import json
+from .storage import save_json
 import os
 from datetime import datetime
 
@@ -68,8 +69,7 @@ class MemoryBank:
 
     def _save(self):
         os.makedirs(DATA_DIR, exist_ok=True)
-        with open(self.filepath, "w", encoding="utf-8") as f:
-            json.dump(self.memories, f, ensure_ascii=False, indent=2)
+        save_json(self.filepath, self.memories)
 
     # ── 判断：这段对话值得记吗？──
     def judge(self, user_msg: str, ai_msg: str) -> dict:
@@ -127,7 +127,7 @@ class MemoryBank:
         try:
             kb.add_text(content, source="memory")
         except Exception as e:
-            print(f"⚠️ 记忆同步知识库失败：{e}")
+            print(f"⚠️ 记忆同步知识库失败：{type(e).__name__}")
 
     def _similar(self, a: str, b: str) -> bool:
         """简单相似判断：两个文本的字符重合比例超过 60% 就认为相似"""

@@ -59,7 +59,7 @@ def generate_news() -> dict:
     try:
         digest = llm.chat_simple(prompt, temperature=0.5).strip()
     except Exception as e:
-        print(f"⚠️ 资讯摘要 LLM 失败：{e}")
+        print(f"⚠️ 资讯摘要 LLM 失败：{type(e).__name__}")
         digest = "\n".join(f"- {c['title']} {c['url']}" for c in candidates[:6])
 
     # 3. 收件箱 + 邮箱
@@ -97,7 +97,7 @@ def generate_encouragement() -> dict:
     try:
         text = llm.chat_simple(prompt, temperature=0.9).strip()
     except Exception as e:
-        print(f"⚠️ 鼓励语 LLM 失败：{e}")
+        print(f"⚠️ 鼓励语 LLM 失败：{type(e).__name__}")
         text = "晚安。今天的你已经做得很好了，明天继续加油。"
 
     inbox.push("encourage", f"晚安 · {now.strftime('%m月%d日')}", text)

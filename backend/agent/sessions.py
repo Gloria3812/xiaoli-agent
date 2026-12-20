@@ -20,6 +20,7 @@ messages 存的就是 OpenAI 格式的消息列表（含 system 提示词、工�
 """
 
 import json
+from .storage import save_json
 import os
 import uuid
 from datetime import datetime
@@ -47,7 +48,9 @@ class SessionStore:
         if os.path.exists(self.filepath):
             with open(self.filepath, "r", encoding="utf-8") as f:
                 data = json.load(f)
-            self.sessions = data.get("sessions", {})
+            if not isinstance(data, dict) or not isinstance(data.get("sessions"), dict):
+                raise ValueError("会话文件格式异常，已保留原件")
+            self.sessions = data["sessions"]
             self.active_id = data.get("active_id")
 
         # 首次启动：自动建一个默认会话，别让用户面对空屏
@@ -59,11 +62,7 @@ class SessionStore:
 
     def _save(self):
         os.makedirs(DATA_DIR, exist_ok=True)
-        with open(self.filepath, "w", encoding="utf-8") as f:
-            json.dump(
-                {"sessions": self.sessions, "active_id": self.active_id},
-                f, ensure_ascii=False, indent=2,
-            )
+        save_json(self.filepath, {"sessions": self.sessions, "active_id": self.active_id})
 
     def _latest_id(self) -> str | None:
         """按更新时间倒序，返回最近动过的那个会话 id"""
