@@ -24,6 +24,8 @@ import base64
 import io
 import json
 import logging
+import hashlib
+import shutil
 import os
 import re
 import sys
@@ -52,6 +54,7 @@ from agent.workspace import current_workspace, workspace_path  # noqa: E402
 from agent.workspace import (delete_with_history, file_lock, history, move_with_history,
                              replace_with_history, version_bytes)
 from agent.storage import save_json, storage_lock
+from agent import delivery, runtime, jobs
 import agent.todo as _todo                    # noqa: E402
 import agent.memory as _memory                # noqa: E402
 from agent.core import PersonalAgent          # noqa: E402
@@ -108,6 +111,7 @@ def _describe_image_file(ctx: UserContext, fp: Path) -> str:
             buf = io.BytesIO()
             im.save(buf, "JPEG", quality=88)
         b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        runtime.count("image")
         msg = ctx.llm.chat([{
             "role": "user",
             "content": [
@@ -150,7 +154,9 @@ def _authenticated_user(request: Request):
 async def require_ctx(request: Request):
     """登录校验 + 请求内绑定该用户的数据（具体绑定函数在文件后面定义）。"""
     ctx = _authenticated_user(request)
+    queued = time.monotonic()
     await _request_lock.acquire()
+    runtime.duration("legacy_queue", queued)
     try:
         saved = _bind_globals(ctx)
     except Exception:
@@ -326,23 +332,30 @@ _understanding_dirty = True
 
 def _compose_system():
     """人设 + 理解度画像，一起拼进系统提示词（模型本身不变）"""
-    text = _persona_text(_persona_state)
-    extra = _understanding_text()
-    _core.SYSTEM_PROMPT = _BASE_SYSTEM_PROMPT + \
+    _core.SYSTEM_PROMPT = _session_prompt(_persona_state, _understanding_cache)
+
+
+def _session_prompt(persona, profile):
+    text = _persona_text(persona)
+    extra = _understanding_text(profile)
+    prompt = _BASE_SYSTEM_PROMPT + \
         (("\n\n" + text) if text else "") + \
         (("\n\n" + extra) if extra else "")
     workspace = current_workspace.get()
     ws = workspace.name if workspace else ""
     if ws:
-        _core.SYSTEM_PROMPT += (
+        prompt += (
             "\n\n【工作区】\n当前工作区：「" + ws + "」。"
             "create_file / read_file / list_files 读写的都是这个工作区里的文件；"
             "你为用户创建文件后，要明确告诉用户文件保存在工作区「" + ws + "」，可以用 list_files 查看。"
         )
 
 
-def _understanding_text() -> str:
-    dims = (_understanding_cache or {}).get("dimensions") or {}
+    return prompt
+
+
+def _understanding_text(profile) -> str:
+    dims = (profile or {}).get("dimensions") or {}
     lines = []
     for name in UNDERSTANDING_DIMS:
         known = (dims.get(name) or {}).get("known") or []
@@ -354,12 +367,17 @@ def _understanding_text() -> str:
             "不要逐条复述或主动炫耀）】\n" + "\n".join(lines))
 
 
+def _memory_stamp(rows):
+    return [[m.get("id"), m.get("updated_at")] for m in rows]
+
+
 def _understanding_materials():
     mems = [str(m.get("content") or "") for m in old_memory.memories
             if str(m.get("content") or "").strip()][-80:]
     msgs = []
-    for s in old_sessions.sessions.values():
-        for m in s.get("messages", []):
+    cutoffs = old_settings.get("memory_cutoffs", {})
+    for sid, s in old_sessions.sessions.items():
+        for m in s.get("messages", [])[cutoffs.get(sid, 0):]:
             if m.get("role") == "user":
                 msgs.append(_strip_img_block(str(m.get("content") or "")))
     msgs = [m for m in msgs if m.strip()][-60:]
@@ -392,7 +410,8 @@ def _analyze_understanding() -> dict:
         "known 只写材料里真实出现过的信息，每条不超过 20 字，每维度最多 3 条；"
         "missing 写还缺的关键信息，每维度最多 2 条。"
     )
-    raw = old_llm.chat_simple(prompt, temperature=0.2)
+    with runtime.call("profile"):
+        raw = old_llm.chat_simple(prompt, temperature=0.2)
     m = re.search(r"\{[\s\S]*\}", raw or "")
     if not m:
         return _understanding_cache or {}
@@ -428,6 +447,7 @@ def _analyze_understanding() -> dict:
                   "recent_memories": recent},
         "updated_at": datetime.now().isoformat()[:19],
         "memory_count": len(old_memory.memories),
+        "_memory_stamp": _memory_stamp(old_memory.memories),
     }
     _understanding_cache = result
     try:
@@ -531,7 +551,8 @@ def _map_interests_async(tags):
                 "\n标签：" + "、".join(tags) +
                 '\n只输出 JSON，不要解释：{"标签":"类别"}；无法归类的写"其他"。'
             )
-            raw = old_llm.chat_simple(prompt, temperature=0)
+            with runtime.call("interests"):
+                raw = old_llm.chat_simple(prompt, temperature=0)
             m = re.search(r"\{[\s\S]*\}", raw or "")
             if m:
                 data = json.loads(m.group(0))
@@ -652,7 +673,8 @@ def _analyze_emotion() -> dict:
         '"insight":"用温柔、具体的口吻写 60-100 字，指出哪天低落、哪天轻松，以及相关话题；'
         '像朋友在关心，不要评价用户，不要说教。"}'
     )
-    raw = old_llm.chat_simple(prompt, temperature=0.3)
+    with runtime.call("emotion"):
+        raw = old_llm.chat_simple(prompt, temperature=0.3)
     m = re.search(r"\{[\s\S]*\}", raw or "")
     data = {}
     if m:
@@ -714,11 +736,6 @@ def _refresh_emotion_async(force=False):
     threading.Thread(target=worker, daemon=True).start()
 
 
-# 单用户单实例；旧后端也是这么用的
-agent = PersonalAgent()
-_chat_lock = asyncio.Lock()
-
-
 # 后台主动服务：和旧 server.py 一样，每天定时推资讯/晚安，并轮询待办与关键词监控
 _scheduler = Scheduler()
 _scheduler.register(PUSH_NEWS_TIME[0], PUSH_NEWS_TIME[1], "news", generate_news)
@@ -759,6 +776,7 @@ def _push_news(ctx: UserContext) -> bool:
     from agent.config import NEWS_QUERY
     from agent.tools import _search_tavily
 
+    revision = ctx.memory.revision
     interests = ctx.memory.top_interests(limit=3) or [NEWS_QUERY]
     candidates = []
     seen = set()
@@ -792,22 +810,19 @@ def _push_news(ctx: UserContext) -> bool:
 候选资讯:
 {cand_text}"""
     try:
-        digest = ctx.llm.chat_simple(prompt, temperature=0.5).strip()
+        with runtime.call("news"):
+            digest = ctx.llm.chat_simple(prompt, temperature=0.5).strip()
     except Exception as e:
         print(f"⚠️ 资讯摘要 LLM 失败：{type(e).__name__}")
         digest = "\n".join(f"- {c['title']} {c['url']}" for c in candidates[:6])
 
-    ctx.inbox.push("news", "今日资讯 · " + " · ".join(interests), digest)
-    _emailer.send_email(
-        f"小璃 · 今日资讯 {now.strftime('%m月%d日')}",
-        _emailer.md_to_html(digest),
-        ctx.settings,
-    )
+    delivery.deliver(ctx, "news", "今日资讯 · " + " · ".join(interests), digest, revision=revision)
     return True
 
 
 def _push_encourage(ctx: UserContext) -> bool:
     now = datetime.now()
+    revision = ctx.memory.revision
     mem_summary = ctx.memory.get_summary()
     todos = [t for t in _user_todos(ctx) if not t.get("done")][:5]
     todo_str = "\n".join(
@@ -827,17 +842,13 @@ def _push_encourage(ctx: UserContext) -> bool:
 用户当前待办:
 {todo_str}"""
     try:
-        text = ctx.llm.chat_simple(prompt, temperature=0.9).strip()
+        with runtime.call("encourage"):
+            text = ctx.llm.chat_simple(prompt, temperature=0.9).strip()
     except Exception as e:
         print(f"⚠️ 鼓励语 LLM 失败：{type(e).__name__}")
         text = "晚安。今天的你已经做得很好了，明天继续加油。"
 
-    ctx.inbox.push("encourage", "晚安 · " + now.strftime("%m月%d日"), text)
-    _emailer.send_email(
-        f"小璃 · 晚安 {now.strftime('%m月%d日')}",
-        _emailer.md_to_html(text),
-        ctx.settings,
-    )
+    delivery.deliver(ctx, "encourage", "晚安 · " + now.strftime("%m月%d日"), text, revision=revision)
     return True
 
 
@@ -846,7 +857,7 @@ def _run_push(kind: str, force: bool = False):
     for uid in list(users.data.get("users", {}).keys()):
         try:
             ctx = users.context(uid)
-            if not ctx or not ctx.has_key:
+            if not ctx or not ctx.has_key or not any(delivery.preferences(ctx)[kind].values()):
                 continue
             with _push_state_lock:
                 state = _load(PUSH_STATE_FILE, {})
@@ -893,13 +904,12 @@ def _parse_due(due):
 def _send_todo_reminder(ctx: UserContext, todo: dict):
     title = str(todo.get("title") or "待办")
     due = str(todo.get("due") or "")
-    body = f"到时间了：**{title}**\n\n截止时间：{due}\n\n做完了记得在右侧待办面板勾掉。"
-    ctx.inbox.push("reminder", "待办提醒 · " + title, body)
-    _emailer.send_email(
-        "小璃 · 待办提醒：" + title,
-        _emailer.md_to_html(body),
-        ctx.settings,
-    )
+    body = f"到时间了：**{title}**\n\n截止时间：{due}\n\n做完了记得在待办里勾掉。"
+    return delivery.deliver(ctx, "todo", "待办提醒 · " + title, body, todo)
+
+
+def _reminder_key(t):
+    return tuple(t.get(k) for k in ("id", "created_at", "title", "due", "schedule"))
 
 
 def _run_todo_reminders():
@@ -908,6 +918,10 @@ def _run_todo_reminders():
         try:
             ctx = users.context(uid)
             if not ctx:
+                continue
+            jobs.schedule(ctx, _norm_todo_title)
+            delivery.retry_daily(ctx)
+            if not any(delivery.preferences(ctx)["todo"].values()):
                 continue
             path = Path(ctx.todos_file)
             todos = _load(path, [])
@@ -920,16 +934,15 @@ def _run_todo_reminders():
                 dt = _parse_due(t.get("due"))
                 if not dt or dt > now:
                     continue
-                # 超过 24 小时的旧待办只标记，不补发，避免一次涌入
-                if (now - dt).total_seconds() <= 86400:
-                    _send_todo_reminder(ctx, t)
-                reminded.add((t.get("id"), t.get("created_at"), t.get("title"), t.get("due")))
+                # 超过 24 小时不补发，也不虚标已发送。
+                if (now - dt).total_seconds() <= 86400 and _send_todo_reminder(ctx, t):
+                    reminded.add(_reminder_key(t))
             if reminded:
                 # 邮件发送期间不持锁。只向仍匹配的待办合并提醒时间。
                 with storage_lock:
                     latest = _load(path, [])
                     for t in latest:
-                        key = (t.get("id"), t.get("created_at"), t.get("title"), t.get("due"))
+                        key = _reminder_key(t)
                         if key in reminded and not t.get("done") and not t.get("reminded_at"):
                             t["reminded_at"] = now.isoformat()[:19]
                     _save(path, latest)
@@ -937,8 +950,9 @@ def _run_todo_reminders():
             print(f"⚠️ todo reminder failed: {type(e).__name__}")
 
 
-def _push_loop():
-    while True:
+def _push_loop(stop):
+    next_report = time.monotonic() + 300
+    while not stop.is_set():
         try:
             _run_todo_reminders()
             now = datetime.now()
@@ -946,16 +960,29 @@ def _push_loop():
                 _run_push("news")
             if (now.hour, now.minute) >= PUSH_ENCOURAGE_TIME:
                 _run_push("encourage")
-        except Exception:
-            pass
-        time.sleep(30)
+        except Exception as exc:
+            print(f"提醒轮询暂停 {type(exc).__name__}")
+        if time.monotonic() >= next_report:
+            next_report = time.monotonic() + 300
+            report = runtime.snapshot()
+            try:
+                report["disk_free_mb"] = shutil.disk_usage(DATA).free // (1024 * 1024)
+            except OSError:
+                report["disk_free_mb"] = None
+            print("运行统计", json.dumps(report), flush=True)
+        stop.wait(30)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # 按用户定时推送（资讯 / 晚安），每人用自己的记忆和邮箱
-    threading.Thread(target=_push_loop, daemon=True).start()
-    yield
+    stop = threading.Event()
+    app.state.scheduler = threading.Thread(target=_push_loop, args=(stop,), daemon=True)
+    app.state.scheduler.start()
+    try:
+        yield
+    finally:
+        stop.set()
 
 
 class _AccessLogFilter(logging.Filter):
@@ -986,25 +1013,36 @@ class _TransportPolicy:
             error = JSONResponse({"error": "请使用 HTTPS 访问小璃"}, status_code=403)
             return await error(scope, receive, send)
 
+        started = time.monotonic()
         async def private_send(message):
             if message["type"] == "http.response.start" and path.startswith("/api/"):
+                if message["status"] >= 400:
+                    runtime.count("http_errors")
                 headers = [(k, v) for k, v in message.get("headers", []) if k.lower() != b"cache-control"]
                 message["headers"] = headers + [(b"cache-control", b"private, no-store")]
             await send(message)
-        await self.app(scope, receive, private_send)
+        try:
+            await self.app(scope, receive, private_send)
+        except Exception:
+            runtime.count("http_exceptions")
+            raise
+        finally:
+            if path.startswith("/api/"):
+                runtime.count("requests")
+                runtime.duration("request", started)
 
 
 app = FastAPI(title="Xiao Li", docs_url=None, redoc_url=None, lifespan=lifespan)
 app.add_middleware(_TransportPolicy)
 
 @app.get("/api/persona")
-def get_persona(ctx: UserContext = Depends(require_ctx)):
+def get_persona(ctx: UserContext = Depends(_authenticated_user)):
     p = _load(ctx.persona_file, {})
     return p if isinstance(p, dict) else {}
 
 
 @app.post("/api/persona")
-async def set_persona(request: Request, ctx: UserContext = Depends(require_ctx)):
+async def set_persona(request: Request, ctx: UserContext = Depends(_authenticated_user)):
     try:
         body = await request.json()
     except Exception:
@@ -1014,13 +1052,13 @@ async def set_persona(request: Request, ctx: UserContext = Depends(require_ctx))
 
 
 @app.get("/api/profile")
-def get_profile(ctx: UserContext = Depends(require_ctx)):
+def get_profile(ctx: UserContext = Depends(_authenticated_user)):
     p = _load(ctx.profile_file, {})
     return {"ok": True, "profile": p if isinstance(p, dict) else {}}
 
 
 @app.post("/api/profile")
-async def set_profile(request: Request, ctx: UserContext = Depends(require_ctx)):
+async def set_profile(request: Request, ctx: UserContext = Depends(_authenticated_user)):
     try:
         body = await request.json()
     except Exception:
@@ -1041,9 +1079,8 @@ async def set_profile(request: Request, ctx: UserContext = Depends(require_ctx))
 # 邮箱推送设置（可视化配置）
 # ------------------------------------------------------------
 @app.get("/api/email-settings")
-def get_email_settings(ctx: UserContext = Depends(require_ctx)):
-    with bind_user(ctx):
-        configured = _emailer.smtp_configured()
+def get_email_settings(ctx: UserContext = Depends(_authenticated_user)):
+    configured = _emailer.smtp_configured(ctx.settings)
     return {
         "receiver": ctx.settings.get("email", "") or "",
         "sender": ctx.settings.get("smtp_sender", "") or "",
@@ -1083,16 +1120,14 @@ async def set_email_settings(request: Request, ctx: UserContext = Depends(requir
     if code:
         changes["smtp_auth_code"] = code
     ctx.settings.update(changes)
-    with bind_user(ctx):
-        configured = _emailer.smtp_configured()
+    configured = _emailer.smtp_configured(ctx.settings)
     return {"ok": True, "configured": configured}
 
 
 @app.post("/api/email-test")
-def email_test(ctx: UserContext = Depends(require_ctx)):
+def email_test(ctx: UserContext = Depends(_authenticated_user)):
     html = _emailer.md_to_html("这是一封测试邮件。\n\n如果你收到它，说明小璃的邮箱推送已经配置成功。")
-    with bind_user(ctx):
-        result = _emailer.send_email("小璃 · 测试邮件", html)
+    result = _emailer.send_email("小璃 · 测试邮件", html, ctx.settings)
     return {"ok": result.startswith("✅"), "message": result}
 
 
@@ -1100,7 +1135,7 @@ def email_test(ctx: UserContext = Depends(require_ctx)):
 # API 配置（可视化）
 # ------------------------------------------------------------
 @app.get("/api/api-settings")
-def get_api_settings(ctx: UserContext = Depends(require_ctx)):
+def get_api_settings(ctx: UserContext = Depends(_authenticated_user)):
     own, _, base, model = api_config(ctx.settings, ctx.api_granted)
     return {
         "base": base,
@@ -1143,7 +1178,9 @@ async def set_api_settings(request: Request, ctx: UserContext = Depends(require_
         client = LLM(api_key=effective, base_url=base, model=model)
     except Exception:
         return JSONResponse({"error": "请输入有效的 API 接口地址"}, status_code=400)
-    ctx.settings.update(changes)
+    if ctx.turn_lock.locked():
+        raise HTTPException(409, "请等本轮回复结束后再修改接口")
+    ctx.settings.update({**changes, "provider_epoch": uuid4().hex})
     ctx.own_key, ctx.has_key, ctx.llm = own, bool(effective), client
     ctx.agent.llm = ctx.llm
     return {"ok": True, "model": ctx.llm.model, "hasKey": ctx.has_key,
@@ -1151,7 +1188,7 @@ async def set_api_settings(request: Request, ctx: UserContext = Depends(require_
 
 
 @app.post("/api/api-test")
-def api_test(ctx: UserContext = Depends(require_ctx)):
+def api_test(ctx: UserContext = Depends(_authenticated_user)):
     if not ctx.has_key:
         return {"ok": False, "message": "尚未配置 API Key，请先填写并保存"}
     try:
@@ -1175,8 +1212,9 @@ def _workspace_child(base: Path, rel: Path):
 
 
 @app.get("/api/workspace")
-def get_workspace(ctx: UserContext = Depends(require_ctx)):
-    base = ctx.workspace_dir
+def get_workspace(ctx: UserContext = Depends(_authenticated_user)):
+    with file_lock:
+        base, name = ctx.workspace_dir, ctx.workspace_name
     try:
         workspace_path(base, ".")
     except (OSError, ValueError):
@@ -1210,7 +1248,7 @@ def get_workspace(ctx: UserContext = Depends(require_ctx)):
     files.sort(key=lambda x: x.get("_ts", 0), reverse=True)
     for f in files:
         f.pop("_ts", None)
-    return {"name": ctx.workspace_name, "files": files, "folders": sorted(folders)}
+    return {"name": name, "files": files, "folders": sorted(folders)}
 
 
 @app.post("/api/workspace")
@@ -1220,6 +1258,8 @@ async def set_workspace(request: Request, ctx: UserContext = Depends(require_ctx
     except Exception:
         return JSONResponse({"error": "请求体不是合法 JSON"}, status_code=400)
     name = str(body.get("name") or "").strip() if isinstance(body, dict) else ""
+    if ctx.turn_lock.locked():
+        raise HTTPException(409, "请等本轮回复结束后再切换工作区")
     with file_lock:
         ok, err = ctx.set_workspace_name(name)
     if not ok:
@@ -1311,7 +1351,7 @@ def _workspace_preview(fp: Path):
 
 @app.get("/api/workspace/file")
 def get_workspace_file(path: str = "", download: int = 0, workspace: str = "",
-                       ctx: UserContext = Depends(require_ctx)):
+                       ctx: UserContext = Depends(_authenticated_user)):
     if workspace and workspace != ctx.workspace_name:
         raise HTTPException(409, "当前工作区已变化，请重新打开工作区")
     base = ctx.workspace_dir
@@ -1340,7 +1380,7 @@ def _check_file_version(fp: Path, version: str):
 
 @app.get("/api/workspace/version")
 def get_workspace_version(path: str, workspace: str, version: str, snapshot: str,
-                          ctx: UserContext = Depends(require_ctx)):
+                          ctx: UserContext = Depends(_authenticated_user)):
     if workspace != ctx.workspace_name:
         raise HTTPException(409, "当前工作区已变化")
     try:
@@ -1533,10 +1573,26 @@ def delete_theme(tid: str, ctx: UserContext = Depends(require_ctx)):
     return {"ok": True}
 
 
+def _invalidate_profile(ctx, exclude_history):
+    global _understanding_cache, _interest_map_cache, _understanding_dirty
+    if exclude_history:
+        # 保留会话本身，画像只再读取此刻之后的对话和当前有效记忆。
+        cutoffs = {sid: len(s.get("messages", [])) for sid, s in ctx.sessions.sessions.items()}
+        ctx.settings.update({"memory_cutoffs": cutoffs, "memory_epoch": uuid4().hex})
+        old_settings.data["memory_cutoffs"] = cutoffs
+    delivery.cancel_retries(ctx, profile_change=True)
+    _save(ctx.understanding_file, {})
+    _save(ctx.interest_map_file, {})
+    _understanding_cache = ctx.understanding_cache = {}
+    _interest_map_cache = ctx.interest_map_cache = {}
+    _understanding_dirty = ctx.understanding_dirty = True
+
+
 @app.post("/api/memory/clear")
 def clear_memory(ctx: UserContext = Depends(require_ctx)):
-    ctx.memory.memories = []
-    ctx.memory._save()
+    with storage_lock:
+        _invalidate_profile(ctx, True)
+        ctx.memory.clear()
     return {"ok": True}
 
 
@@ -1679,8 +1735,7 @@ def _install_user(ctx):
     old_sessions.active_id = None
     old_sessions._load()
     old_memory.filepath = ctx.memory_file
-    old_memory.memories = []
-    old_memory._load()
+    old_memory.memories = ctx.memory.memories
     old_settings.filepath = ctx.settings_file
     old_settings.data = {}
     old_settings._load()
@@ -1701,6 +1756,9 @@ def _install_user(ctx):
         _load(ctx.interest_map_file, {}) if ctx.interest_map_file.exists() else {}
     )
     _understanding_dirty = ctx.understanding_dirty
+    if _understanding_cache.get("_memory_stamp") != _memory_stamp(ctx.memory.memories):
+        _understanding_cache = ctx.understanding_cache = {}
+        _understanding_dirty = True
     _persona_state = _load(ctx.persona_file, {})
 
     _tools.TODO_FILE = ctx.todos_file
@@ -1881,11 +1939,33 @@ def health():
     return {"ok": True, "model": "deepseek-chat"}
 
 
+def _build_version():
+    digest = hashlib.sha256()
+    for path in [Path(__file__), OLD_ROOT / "multiuser.py", *sorted((OLD_ROOT / "agent").glob("*.py"))]:
+        digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
+    return digest.hexdigest()[:12]
+
+
+_BUILD = _build_version()
+
+
+@app.get("/api/ready")
+def ready():
+    scheduler = getattr(app.state, "scheduler", None)
+    try:
+        ok = bool(DATA.is_dir() and os.access(DATA, os.W_OK)
+                  and shutil.disk_usage(DATA).free > 0 and scheduler and scheduler.is_alive())
+    except OSError:
+        ok = False
+    return JSONResponse({"ok": ok, "version": _BUILD}, status_code=200 if ok else 503)
+
+
 @app.get("/api/session")
-def get_session(date: str = "", ctx: UserContext = Depends(require_ctx)):
+def get_session(date: str = "", ctx: UserContext = Depends(_authenticated_user)):
     day = date if _is_day(date) else _today()
     if day == _today():
-        sid = _ensure_day_session(ctx, day)
+        with storage_lock:
+            sid = _ensure_day_session(ctx, day)
     else:
         sid = _session_for_day(ctx, day)
     msgs = ctx.sessions.get_messages(sid) if sid else []
@@ -1898,12 +1978,12 @@ def get_session(date: str = "", ctx: UserContext = Depends(require_ctx)):
 
 
 @app.get("/api/sessions/calendar")
-def calendar(month: str = "", ctx: UserContext = Depends(require_ctx)):
+def calendar(month: str = "", ctx: UserContext = Depends(_authenticated_user)):
     """某个月的对话日历：{day: {count, preview}}"""
     if not (len(month) == 7 and month[4] == "-"):
         month = _today()[:7]
     days = {}
-    for sid, s in ctx.sessions.sessions.items():
+    for sid, s in list(ctx.sessions.sessions.items()):
         day = s.get("day") or ""
         if not day.startswith(month):
             continue
@@ -1916,8 +1996,66 @@ def calendar(month: str = "", ctx: UserContext = Depends(require_ctx)):
     return {"month": month, "days": days}
 
 
+def _stream_turn(ctx, prompt, stopped, put, started, epoch, provider):
+    agent = ctx.agent
+    with storage_lock:
+        sid = _ensure_day_session(ctx, _today())
+        history = ctx.sessions.get_messages(sid)
+        profile = ctx.understanding_cache or _load(ctx.understanding_file, {})
+        if profile.get("_memory_stamp") != _memory_stamp(ctx.memory.memories):
+            profile = {}
+        agent.system_text = _session_prompt(_load(ctx.persona_file, {}), profile)
+        # 不把尚未提交的消息或刷新后的系统提示写回历史引用。
+        agent.load([dict(m) for m in history])
+    user_index = len(agent.messages)
+    agent.stopped = stopped
+    first = True
+    partial = []
+    receipts = []
+    stream = agent.chat_stream(prompt)
+    try:
+        for ev in stream:
+            kind = ev["type"]
+            if kind == "text":
+                if first:
+                    runtime.duration("first_text", started)
+                    first = False
+                partial.append(ev["content"])
+            elif kind == "tool_result":
+                receipts.append(f"{ev['tool']} · {ev.get('result', '')[:500]}")
+                # 发生中断时保留已执行操作，不把缺少结果的工具调用对传回模型。
+                _save_interrupted(ctx, sid, user_index, prompt, partial, receipts)
+            elif kind == "done":
+                finished = time.monotonic()
+                rows = agent.messages
+                if len(rows) <= user_index or rows[-1]["role"] != "assistant":
+                    raise RuntimeError("assistant message missing")
+                jobs.commit_reply(ctx, sid, rows, user_index, epoch, provider)
+                runtime.duration("commit", finished)
+                runtime.duration("turn", started)
+                put({"type": "done", "messageId": _to_message(rows[-1], len(rows) - 1)["id"]})
+                return
+            put(ev)
+            if stopped.is_set():
+                break
+        if not stopped.is_set():
+            raise RuntimeError("stream ended without completion")
+        if partial or receipts:
+            _save_interrupted(ctx, sid, user_index, prompt, partial, receipts)
+    finally:
+        stream.close()
+
+
+def _save_interrupted(ctx, sid, user_index, prompt, partial, receipts):
+    rows = ctx.agent.messages[:user_index]
+    rows.append({"role": "user", "content": prompt})
+    note = "回复中断" + ("，已执行的操作及结果：\n" + "\n".join(receipts) if receipts else "")
+    rows.append({"role": "assistant", "content": "".join(partial) + "\n\n" + note})
+    ctx.sessions.commit(sid, messages=rows, updated_at=datetime.now().isoformat(timespec="seconds"))
+
+
 @app.post("/api/chat")
-async def chat(request: Request, ctx: UserContext = Depends(require_ctx)):
+async def chat(request: Request, ctx: UserContext = Depends(_authenticated_user)):
     try:
         body = await request.json()
     except Exception:
@@ -1944,13 +2082,31 @@ async def chat(request: Request, ctx: UserContext = Depends(require_ctx)):
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=409)
 
-    # 对话永远写进「今天」的会话；查看历史不会影响这里
-    sid = _ensure_day_session(ctx, _today())
-    if ctx.sessions.active_id != sid:
-        ctx.sessions.switch(sid)
-    ctx.agent.load(ctx.sessions.get_messages(sid))
+    workspace = ctx.workspace_dir
+    provider = ctx.settings.get("provider_epoch")
+    epoch = ctx.settings.get("memory_epoch")
+    started = time.monotonic()
+    stopped = threading.Event()
+
+    launched = False
 
     async def gen():
+        queued = time.monotonic()
+        await ctx.turn_lock.acquire()
+        runtime.duration("turn_queue", queued)
+        try:
+            if workspace != ctx.workspace_dir or provider != ctx.settings.get("provider_epoch"):
+                yield _sse({"type": "error", "message": "工作区或接口已变动，请重新发送"})
+                return
+            async for frame in produce():
+                yield frame
+        finally:
+            stopped.set()
+            if not launched:
+                ctx.turn_lock.release()
+
+    async def produce():
+        nonlocal launched
         # 先把图片交给同一个模型看一眼，再把描述拼进本轮消息（模型名/人设都不动）
         prompt_text = text
         if images or pictures:
@@ -1983,30 +2139,22 @@ async def chat(request: Request, ctx: UserContext = Depends(require_ctx)):
             loop.call_soon_threadsafe(q.put_nowait, ev)
 
         def worker():
-            global _persona_state, _understanding_cache
             try:
-                with bind_user(ctx):
-                    # 用该用户的人设/画像拼系统提示词（不依赖请求级绑定是否还在）
-                    _persona_state = _load(ctx.persona_file, {})
-                    _understanding_cache = ctx.understanding_cache or {}
-                    _compose_system()
-                    for ev in ctx.agent.chat_stream(prompt_text):
-                        put(ev)
-            except Exception as e:  # noqa: BLE001
-                put({"type": "__error__", "message": "对话暂时中断，请检查接口配置或稍后重试"})
+                with runtime.user_scope(ctx):
+                    _stream_turn(ctx, prompt_text, stopped, put, started, epoch, provider)
+            except Exception as exc:
+                runtime.count("turn_failed")
+                print(f"对话未完成 {type(exc).__name__}")
+                put({"type": "__error__", "message": "回复未能完整保存，请查看聊天记录并核对已执行的操作。"})
             finally:
-                # 不管客户端是否还在，都把历史存下来
-                try:
-                    ctx.sessions.save_messages(ctx.agent.messages)
-                    ctx.sessions.touch_title(text[:20])
-                except Exception:
-                    pass
-                ctx.understanding_dirty = True
+                ctx.agent.stopped = None
+                loop.call_soon_threadsafe(ctx.turn_lock.release)
                 put(None)
+                jobs.schedule(ctx, _norm_todo_title)
 
-        async with _chat_lock:
-            threading.Thread(target=worker, daemon=True).start()
-
+        threading.Thread(target=worker, daemon=True).start()
+        launched = True
+        try:
             pending_tool = None
             while True:
                 ev = await q.get()
@@ -2034,11 +2182,13 @@ async def chat(request: Request, ctx: UserContext = Depends(require_ctx)):
                     yield _sse({"type": "tool", "name": name,
                                 "input": inp, "result": ev.get("result", "")})
                 elif etype == "done":
-                    # 和 GET /api/session 的 id 规则保持一致：按消息在历史里的位置
-                    aid = "m_%02d" % max(len(agent.messages) - 1, 0)
-                    yield _sse({"type": "done", "messageId": aid})
+                    yield _sse({"type": "done", "messageId": ev["messageId"]})
+                    return
                 elif etype == "__error__":
                     yield _sse({"type": "error", "message": ev.get("message", "未知错误")})
+
+        finally:
+            stopped.set()
 
     return StreamingResponse(
         gen(),
@@ -2211,40 +2361,104 @@ def get_news(ctx: UserContext = Depends(require_ctx)):
     return {"items": items}
 
 
+@app.get("/api/notification-settings")
+def notification_settings(ctx: UserContext = Depends(_authenticated_user)):
+    return {"confirmed": bool(ctx.settings.get("notifications")), "channels": delivery.preferences(ctx),
+            "mailReady": bool(_emailer.get_receiver_email(ctx.settings) and _emailer.smtp_configured(ctx.settings))}
+
+
+@app.post("/api/notification-settings")
+async def save_notifications(request: Request, ctx: UserContext = Depends(_authenticated_user)):
+    try:
+        prefs = await request.json()
+    except ValueError:
+        prefs = None
+    if (not isinstance(prefs, dict) or set(prefs) != set(delivery.KINDS)
+            or any(not isinstance(v, dict) or set(v) != set(delivery.CHANNELS)
+                   or any(type(b) is not bool for b in v.values()) for v in prefs.values())):
+        raise HTTPException(400, "请确认全部提醒方式")
+    with storage_lock:
+        ctx.settings.set("notifications", prefs)
+        delivery.cancel_retries(ctx)
+    return notification_settings(ctx)
+
+
+@app.get("/api/notifications")
+def get_notifications(ctx: UserContext = Depends(_authenticated_user), summary: bool = False):
+    with storage_lock:
+        if summary:
+            return {"unread": ctx.inbox.unread(), "confirmed": bool(ctx.settings.get("notifications")),
+                    "latest": ctx.inbox.items[-1]["id"] if ctx.inbox.items else 0}
+        return {"items": ctx.inbox.all(), "unread": ctx.inbox.unread(), "history": delivery.history(ctx),
+                "confirmed": bool(ctx.settings.get("notifications"))}
+
+
+@app.post("/api/notifications/read")
+def read_notifications(ctx: UserContext = Depends(_authenticated_user)):
+    with storage_lock:
+        ctx.inbox.mark_all_read()
+    return {"ok": True}
+
+
+@app.post("/api/todos/reschedule")
+async def reschedule(request: Request, ctx: UserContext = Depends(_authenticated_user)):
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    if not isinstance(body, dict) or not isinstance(body.get("due"), str):
+        raise HTTPException(400, "请选择新的提醒时间")
+    dt = _parse_due(body["due"])
+    if not dt or dt.replace(second=0) <= datetime.now():
+        raise HTTPException(400, "请选择未来时间")
+    path = Path(ctx.todos_file)
+    with storage_lock:
+        rows = _load(path, [])
+        item = next((r for r in rows if str(r["id"]) == str(body.get("id"))), None)
+        if not item or item.get("done") or item.get("due") != body.get("previous"):
+            raise HTTPException(409, "待办已变动，请刷新后重试")
+        if _parse_due(item.get("due")) == dt:
+            raise HTTPException(400, "请选择不同的时间")
+        item.update(due=dt.isoformat(" ", timespec="minutes"), schedule=uuid4().hex)
+        item.pop("reminded_at", None)
+        _save(path, rows)
+    return {"ok": True, "item": item}
+
+
 @app.get("/api/todos")
-def get_todos(ctx: UserContext = Depends(require_ctx)):
-    from agent.tools import _load_todos
-    return {"items": _load_todos()}
+def get_todos(ctx: UserContext = Depends(_authenticated_user)):
+    return {"items": _user_todos(ctx)}
 
 
 @app.post("/api/todos/toggle")
-async def toggle_todo(request: Request, ctx: UserContext = Depends(require_ctx)):
+async def toggle_todo(request: Request, ctx: UserContext = Depends(_authenticated_user)):
     try:
         body = await request.json()
     except Exception:
         return JSONResponse({"error": "请求体不是合法 JSON"}, status_code=400)
     tid = body.get("id")
     with storage_lock:
-        return _toggle_todo(tid)
+        return _toggle_todo(tid, body.get("expected"), ctx)
 
 
-def _toggle_todo(tid):
-    from agent.tools import _load_todos, _save_todos
-    todos = _load_todos()
+def _toggle_todo(tid, expected, ctx):
+    todos = _user_todos(ctx)
     for t in todos:
         if str(t.get("id")) == str(tid):
+            if expected is not None and expected is not bool(t.get("done")):
+                raise HTTPException(409, "完成状态已变动，请刷新")
             t["done"] = not bool(t.get("done"))
             if t["done"]:
                 t["completed_at"] = datetime.now().isoformat()[:19]
             else:
                 t.pop("completed_at", None)
-            _save_todos(todos)
+            _save(Path(ctx.todos_file), todos)
             return {"ok": True, "item": t}
     return JSONResponse({"error": "找不到这条待办"}, status_code=404)
 
 
 @app.post("/api/todos/add")
-async def add_todo(request: Request, ctx: UserContext = Depends(require_ctx)):
+async def add_todo(request: Request, ctx: UserContext = Depends(_authenticated_user)):
     try:
         body = await request.json()
     except Exception:
@@ -2302,6 +2516,7 @@ def get_understanding(ctx: UserContext = Depends(require_ctx)):
     if not _understanding_cache or _understanding_dirty:
         _analyze_understanding()
     c = dict(_understanding_cache or {})
+    c.pop("_memory_stamp", None)
     c["analyzing"] = False
     return c
 
@@ -2430,57 +2645,66 @@ def get_weather(ctx: UserContext = Depends(require_ctx)):
     return data
 
 
+def _memory_item(m):
+    tags = m.get("tags") or []
+    return {"id": "mem_%02d" % m["id"], "key": tags[0] if tags else "记忆",
+            "tag": tags[0] if tags else "", "value": m["content"],
+            "source": m.get("source", "legacy"), "updatedAt": m.get("updated_at", "")}
+
+
 @app.get("/api/memory")
-def get_memory(ctx: UserContext = Depends(require_ctx)):
-    items = []
-    for m in old_memory.memories:
-        tags = m.get("tags") or []
-        items.append({
-            "id": "mem_%02d" % m.get("id", 0),
-            "key": tags[0] if tags else "记忆 %s" % m.get("id", ""),
-            "value": m.get("content", ""),
-            "updatedAt": m.get("updated_at", ""),
-        })
-    return {"items": items}
+def get_memory(ctx: UserContext = Depends(_authenticated_user)):
+    return {"items": [_memory_item(m) for m in ctx.memory.memories],
+            "hasLegacy": (ctx.kb_dir / "memory.txt").is_file()}
+
+
+@app.get("/api/memory/legacy")
+def legacy_preview(ctx: UserContext = Depends(_authenticated_user)):
+    # 旧索引可能混有独立笔记。仅在用户主动查看时读取有限预览，绝不自动导回。
+    path = ctx.kb_dir / "memory.txt"
+    if path.is_symlink() or not path.is_file():
+        return {"items": []}
+    with path.open(encoding="utf8", errors="replace") as stream:
+        raw = stream.read(50001)
+    active = {m["content"].strip() for m in ctx.memory.memories}
+    parts = [s.strip() for s in raw[:50000].split("\n\n") if s.strip()]
+    return {"items": [{"active": p in active, "value": p} for p in dict.fromkeys(parts)],
+            "truncated": len(raw) > 50000}
 
 
 @app.post("/api/memory")
+@app.post("/api/memory/delete")
 async def post_memory(request: Request, ctx: UserContext = Depends(require_ctx)):
     try:
         body = await request.json()
-    except Exception:
-        return JSONResponse({"error": "请求体不是合法 JSON"}, status_code=400)
-
-    key = str(body.get("key") or "").strip()
-    value = str(body.get("value") or "").strip()
-    if not value:
-        return JSONResponse({"error": "value 不能为空"}, status_code=400)
-
-    now = datetime.now().isoformat()[:19]
-    item = next((m for m in old_memory.memories if m.get("content") == value), None)
-    if item:
-        item["updated_at"] = now
-    else:
-        old_memory.memories.append({
-            "id": len(old_memory.memories) + 1,
-            "content": value,
-            "tags": [key] if key else [],
-            "created_at": now,
-            "updated_at": now,
-        })
-        item = old_memory.memories[-1]
-        try:
-            old_memory._sync_to_kb(value)
-        except Exception:
-            pass
-    old_memory._save()
-
-    return {"ok": True, "item": {
-        "id": "mem_%02d" % item.get("id", 0),
-        "key": key or "记忆 %s" % item.get("id", ""),
-        "value": item.get("content", ""),
-        "updatedAt": item.get("updated_at", ""),
-    }}
+    except ValueError:
+        body = None
+    if not isinstance(body, dict):
+        raise HTTPException(400, "请求格式错误")
+    deleting = request.url.path.endswith("/delete")
+    with storage_lock:
+        item = None
+        if deleting or "id" in body:
+            item = next((m for m in ctx.memory.memories if "mem_%02d" % m["id"] == body.get("id")), None)
+            if not item or body.get("updatedAt") != item.get("updated_at", ""):
+                raise HTTPException(409, "记忆已变动，请重新打开记忆库")
+        if deleting:
+            _invalidate_profile(ctx, True)
+            ctx.memory.delete(item)
+            return {"ok": True}
+        value = body.get("value")
+        key = body.get("key", "")
+        if not isinstance(value, str) or not value.strip() or len(value) > 4000:
+            raise HTTPException(400, "请输入 1 到 4000 字的记忆")
+        if not isinstance(key, str) or len(key) > 60:
+            raise HTTPException(400, "标签最多 60 字")
+        if item and any(m is not item and m["content"].strip() == value.strip() for m in ctx.memory.memories):
+            raise HTTPException(409, "这条记忆已存在")
+        _invalidate_profile(ctx, bool(item))
+        result = ctx.memory.apply({"action": "update" if item else "create",
+                                   "target_id": item["id"] if item else None,
+                                   "content": value, "tags": [key] if key else []}, manual=True)
+        return {"ok": True, "item": _memory_item(result["item"])}
 
 
 # ------------------------------------------------------------

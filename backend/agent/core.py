@@ -31,21 +31,22 @@ from .tools import TOOL_DEFS, TOOL_MAP
 from .memory import memory as default_memory
 from .rag import kb
 from .todo import detect_todos
+from . import runtime
 
 
 class PersonalAgent:
     """个人 AI 助手"""
 
-    def __init__(self, llm_client=None, memory_bank=None):
+    def __init__(self, llm_client=None, memory_bank=None, knowledge=None):
         self.llm = llm_client or default_llm
         self.memory = memory_bank or default_memory
         self.tools = TOOL_DEFS
         self.tool_map = TOOL_MAP
         self.max_iterations = MAX_ITERATIONS
 
-        # 启动时加载知识库（knowledge/ 目录下的 .txt）
-        if not kb.chunks:
-            kb.auto_load()
+        self.knowledge = knowledge or kb
+        self.system_text = None
+        self.stopped = None
 
         self.messages: list[dict] = []
         self._init_messages()
@@ -60,9 +61,9 @@ class PersonalAgent:
         助手一开场就知道"现在几点、知识库有什么、我记得你什么"。
         """
         memory_summary = self.memory.get_summary()
-        kb_status = kb.status()
+        kb_status = self.knowledge.status()
 
-        return f"""{SYSTEM_PROMPT}
+        return f"""{self.system_text or SYSTEM_PROMPT}
 
 ⏰ 当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}（以此为准；历史消息里的时间都已过期，不要引用）
 
@@ -111,8 +112,39 @@ class PersonalAgent:
     # ============================================================
     # 流式对话（主入口）
     # ============================================================
+    def _model_input(self, budget=64000, tool_limit=8000):
+        """只裁剪请求副本，按完整用户轮次保留历史与工具调用配对。预算单位为字符。"""
+        system = self.messages[0]
+        turns = []
+        for message in self.messages[1:]:
+            if message["role"] == "user":
+                turns.append([])
+            if not turns:
+                continue
+            if message["role"] == "tool" and len(message["content"]) > tool_limit:
+                message = dict(message, content=message["content"][:tool_limit] + "…（工具内容已截短）")
+            turns[-1].append(message)
+        remaining = budget - len(system["content"])
+        selected = []
+        for turn in reversed(turns):
+            size = len(json.dumps(turn, ensure_ascii=False))
+            if size > remaining and selected:
+                break
+            selected.append(turn)
+            remaining -= size
+        # 当前问题、附件和系统设定完整保留，不截断函数参数。
+        result = [system] + [m for turn in reversed(selected) for m in turn]
+        runtime.count("chat_input_chars", budget - remaining)
+        return result
+
+    def _generate(self, client):
+        with runtime.call("chat"):
+            yield from client.stream(self._model_input(), tools=self.tools)
+
     def chat_stream(self, user_input: str):
         """处理一条用户消息，流式 yield SSE 事件"""
+        client = self.llm
+        revision = self.memory.revision
         self._refresh_system()   # 刷新时间 + 记忆摘要，保证系统提示词不过期
         self.messages.append({"role": "user", "content": user_input})
 
@@ -127,7 +159,9 @@ class PersonalAgent:
             content_parts = []
             tool_calls = {}   # index -> {"id","name","arguments"}，边收边拼
 
-            for ev in self.llm.stream(self.messages, tools=self.tools):
+            for ev in self._generate(client):
+                if self.stopped and self.stopped.is_set():
+                    return
                 if ev["type"] == "text":
                     content_parts.append(ev["content"])
                     yield ev   # 正文直接实时转发给前端
@@ -163,41 +197,41 @@ class PersonalAgent:
                 for tc in tc_list:
                     name = tc["name"]
                     args = json.loads(tc["arguments"] or "{}")
+                    if self.stopped and self.stopped.is_set():
+                        return
 
                     yield {"type": "tool_call", "tool": name, "args": args}
 
                     result = self._execute_tool(name, args)
-                    yield {"type": "tool_result", "tool": name, "result": result[:500]}
+                    runtime.count("tool_output_chars", len(result))
 
                     self.messages.append({
                         "role": "tool",
                         "tool_call_id": tc["id"],
                         "content": result,
                     })
+                    yield {"type": "tool_result", "tool": name, "result": result[:500]}
                 continue   # 这一轮结束了，回到循环开头，再问一次 LLM
 
             # ── 第 3 步：没有工具调用 → 就是最终回复，结束 ──
-            self.messages.append({"role": "assistant", "content": content})
             if not content:
-                yield {"type": "text", "content": "（我没有生成内容）"}
+                content = "（我没有生成内容）"
+                yield {"type": "text", "content": content}
+            self.messages.append({"role": "assistant", "content": content})
             full_reply = content
             break
 
-        # ── 先发 done 解锁前端，后处理挪到后台线程 ──
-        # 记忆判断 + 待办检测会额外调 1~2 次 LLM。之前放在 done 之前，
-        # 答案已经出来却还要干等，前端一直锁着。现在先让用户看到答案，
-        # 这些"人格动作"在后台慢慢跑，不挡下一轮对话。
+        else:
+            raise RuntimeError("tool iteration limit")
+        # 网站在发送完成事件前原子提交回复与提取任务。独立命令行沿用原逻辑。
         yield {"type": "done"}
-
-        if full_reply:
-            # 多用户：后处理必须在当前用户的绑定作用域内完成，
-            # 所以这里同步执行（前端已经收到 done，不会多等）。
-            self._post_process(user_input, full_reply)
+        if full_reply and runtime.current_user.get() is None:
+            self._post_process(user_input, full_reply, revision)
 
     # ============================================================
     # 后处理：记忆判断 + 待办检测
     # ============================================================
-    def _post_process(self, user_input: str, ai_reply: str):
+    def _post_process(self, user_input: str, ai_reply: str, revision=None):
         """每次对话结束后：判断要不要更新记忆、有没有新的待办。
 
         注意：这里会额外调用 1~2 次 LLM（记忆判断 + 待办检测），
@@ -205,7 +239,7 @@ class PersonalAgent:
         """
         # ── 记忆判断 ──
         decision = self.memory.judge(user_input, ai_reply)
-        self.memory.apply(decision)
+        self.memory.apply(decision, expected_revision=revision)
 
         # ── 待办检测 ──
         from .tools import _load_todos, tool_todo_add

@@ -28,6 +28,7 @@ def exercise(root, loop):
     from agent.rag import RAGKnowledge
 
     assert root / "backend/data" == app.DATA
+    original_load = RAGKnowledge.auto_load
     RAGKnowledge.auto_load = lambda self: None
     config.DS_API_KEY = secrets.token_hex(16)
     password = secrets.token_hex(16)
@@ -67,6 +68,10 @@ def exercise(root, loop):
             mail.SMTP_HOST, mail.SMTP_PORT, mail.EMAIL_SENDER, mail.EMAIL_AUTH_CODE)
         assert mail._smtp_config({"smtp_host": "example.invalid", "smtp_sender": "test@example.invalid",
                                   "smtp_auth_code": own})[-1] == own
+    assert not app.notification_settings(a)["confirmed"]
+    prefs = {k: {"app": True, "email": False} for k in app.delivery.KINDS}
+    a.settings.set("notifications", prefs)
+    app.users.context(uid).settings.set("notifications", prefs)
     with patch.object(app, "_push_news", return_value=False) as search, \
             patch.object(app.users, "context", side_effect=lambda i: a if i == uid else b):
         with patch.object(b, "has_key", False):
@@ -99,7 +104,7 @@ def exercise(root, loop):
 
     def complete(ctx, todo):
         with app.bind_user(ctx):
-            app._toggle_todo(todo["id"])
+            app._toggle_todo(todo["id"], None, ctx)
         app._add_todo(ctx, "late", "")
 
     with patch.object(app, "_send_todo_reminder", side_effect=complete):
@@ -107,6 +112,10 @@ def exercise(root, loop):
     todos = app._user_todos(a)
     assert todos[-2]["done"] and todos[-1]["title"] == "late"
     print("PASS SMTP configuration, scheduled search limits and reminder write ordering")
+
+    exercise_turns(app, root)
+    exercise_reminders(app, loop, uid, other)
+    exercise_memories(app, loop, uid, other, original_load)
 
     with app.bind_user(a):
         write = app._tools.tool_create_file
@@ -175,6 +184,272 @@ def exercise(root, loop):
     expect_error(ValueError, app.UserManager, accounts.data_dir)
     assert accounts.auth_file.read_bytes() == b"{"
     print("PASS offline backup, clean restore, invalidated tokens and corrupt data rejection")
+
+
+def exercise_turns(app, root):
+    from concurrent.futures import ThreadPoolExecutor
+    import threading
+    from agent import jobs, runtime, storage
+
+    folder = root / "isolated"
+    users = app.UserManager(folder)
+    contexts = []
+    for name in ("alpha", "beta"):
+        uid, error = users.register(name, secrets.token_hex(12))
+        assert not error
+        ctx = users.context(uid)
+        ctx.has_key = True
+        ctx.memory.apply({"action": "create", "content": name})
+        contexts.append(ctx)
+    a, b = contexts
+    gate = threading.Barrier(2)
+
+    def send(ctx):
+        def stream(rows, tools):
+            if rows[-1]["role"] == "user":
+                assert ctx.username in rows[0]["content"]
+                gate.wait(timeout=10)
+                for idx, (tool, args) in enumerate([
+                        ("todo_add", {"title": ctx.username}),
+                        ("create_file", {"path": "common.txt", "content": ctx.username})]):
+                    yield {"type": "tool_delta", "id": str(idx), "index": idx, "name": tool,
+                           "arguments": json.dumps(args)}
+            else:
+                assert rows[-1]["role"] == "tool"
+                yield {"type": "text", "content": "reply"}
+        frames = []
+        with runtime.user_scope(ctx), patch.object(ctx.llm, "stream", stream):
+            app._stream_turn(ctx, "test", threading.Event(), frames.append, app.time.monotonic(), None, None)
+        assert frames[-1]["type"] == "done"
+        assert frames[-1]["messageId"] == app.get_session(ctx=ctx)["messages"][-1]["id"]
+        assert (ctx.workspace_dir / "common.txt").read_text("utf8") == ctx.username
+        assert [row["title"] for row in app.get_todos(ctx)["items"]] == [ctx.username]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(send, contexts))
+    assert not runtime.current_user.get()
+    print("PASS concurrent tool calls, isolated prompts, workspace, tasks and matching saved IDs")
+
+    def reload_account():
+        ctx = app.UserManager(folder).context(a.uid)
+        ctx.has_key = True
+        return ctx
+
+    def fake(prompt, **kwargs):
+        if "记忆管理" in prompt:
+            return json.dumps({"action": "create", "content": "record"})
+        return json.dumps({"has_todo": True, "todos": [{"title": "明天归还", "due": "2030-01-02 12:00"}]})
+
+    def crash_after_stage(ctx, sid, job, **changes):
+        if changes.get("memory", 0) is None:
+            raise OSError("injected interruption")
+        return original(ctx, sid, job, **changes)
+
+    restored = reload_account()
+    original = jobs._replace
+    with patch.object(restored.llm, "chat_simple", side_effect=fake), patch.object(jobs, "_replace", crash_after_stage):
+        expect_error(OSError, jobs.drain, restored, app._norm_todo_title)
+    restored = reload_account()
+    with patch.object(restored.llm, "chat_simple", side_effect=fake) as client:
+        jobs.drain(restored, app._norm_todo_title)
+        jobs.drain(restored, app._norm_todo_title)
+        assert client.call_count == 1
+    restored = reload_account()
+    assert [m["content"] for m in restored.memory.memories] == ["alpha", "record"]
+    assert [m["title"] for m in app._user_todos(restored)] == ["alpha", "归还"]
+    assert app._user_todos(restored)[-1]["due"] == "2030-01-02 12:00"
+    assert not restored.sessions.get().get("pending")
+    assert b.sessions.get().get("pending")
+    b.settings.set("memory_epoch", "cleared")
+    b.memory.clear()
+    with patch.object(b.llm, "chat_simple", side_effect=fake) as client:
+        jobs.drain(b, app._norm_todo_title)
+        assert not b.memory.memories and client.call_count == 1
+    print("PASS crash recovery, deduplicated extraction, clear boundary, normalized date and job isolation")
+
+    before = app.get_session(ctx=restored)
+    events = []
+    with patch.object(restored.llm, "stream", return_value=iter([{"type": "text", "content": "unsaved"}])), \
+            patch.object(restored.sessions, "commit", side_effect=OSError("full")), runtime.user_scope(restored):
+        expect_error(OSError, app._stream_turn, restored, "test", threading.Event(), events.append,
+                     app.time.monotonic(), None, None)
+    assert not any(e["type"] == "done" for e in events)
+    assert before == app.get_session(ctx=restored) == app.get_session(ctx=reload_account())
+    signal = threading.Event()
+
+    def stop_after_tool(event):
+        if event["type"] == "tool_result":
+            signal.set()
+
+    tool = {"type": "tool_delta", "id": "stop", "index": 0, "name": "todo_add",
+            "arguments": json.dumps({"title": "survives"})}
+    with patch.object(restored.llm, "stream", return_value=iter([tool])), runtime.user_scope(restored):
+        app._stream_turn(restored, "interrupt", signal, stop_after_tool, app.time.monotonic(), None, None)
+    assert "survives" in app.get_session(ctx=reload_account())["messages"][-1]["text"]
+    assert "survives" not in json.dumps(runtime.snapshot())
+    print("PASS failed commit has no done, stopped tool receipt survives restart, anonymous timing")
+
+    rows = [{"role": "system", "content": "system"}, {"role": "user", "content": "ancient" * 10000},
+            {"role": "user", "content": "recent"}, {"role": "assistant", "tool_calls": [{"id": "id1"}]},
+            {"role": "tool", "tool_call_id": "id1", "content": "x" * 20000}]
+    restored.agent.messages = rows
+    selected = restored.agent._model_input()
+    assert len(selected) == 4 and selected[1]["content"] == "recent"
+    assert len(selected[-1]["content"]) < 8200 and len(rows[-1]["content"]) == 20000
+    busy = PermissionError("transient")
+    busy.winerror = 32
+    real = storage.os.replace
+    attempts = []
+
+    def replace(src, dst):
+        attempts.append(dst)
+        if len(attempts) == 1:
+            raise busy
+        return real(src, dst)
+
+    with patch.object(storage.os, "replace", side_effect=replace):
+        storage.save_json(folder / "sample.json", {})
+    assert len(attempts) == 2
+    print("PASS context budget and transient Windows sharing conflict")
+
+    sid = restored.sessions.active_id
+    rows = restored.sessions.get_messages() + [{"role": "user", "content": "sample"},
+                                                {"role": "assistant", "content": "answer"}]
+    jobs.commit_reply(restored, sid, rows, len(rows)-2, None, None)
+    calls = []
+
+    def fail_memory(prompt, **kwargs):
+        if "记忆管理" in prompt:
+            calls.append("memory")
+            raise TimeoutError
+        calls.append("todo")
+        return '{"has_todo":false}'
+
+    start = app.time.time()
+    with patch.object(restored.llm, "chat_simple", side_effect=fail_memory):
+        for tick in (0, 1, 35, 100, 200):
+            with patch.object(app.time, "time", return_value=start + tick):
+                jobs.drain(restored, app._norm_todo_title)
+    assert calls == ["memory", "todo", "memory", "memory"] and not restored.sessions.get()["pending"]
+    print("PASS bounded retries, failed memory does not delay todo detection")
+
+
+def exercise_memories(app, loop, uid, other, original_load):
+    import numpy as np
+    a = app.users.context(uid)
+    b = app.users.context(other)
+
+    def submit(path="/api/memory", **body):
+        req = AsyncMock(json=AsyncMock(return_value=body))
+        req.url.path = path
+        return loop.run_until_complete(app.post_memory(req, a))["item"]
+
+    old = app._bind_globals(a)
+    try:
+        m = submit(value="用户喜欢喝咖啡")
+        assert "咖啡" in a.memory.get_summary()
+        a.memory.apply({"action": "create", "content": "用户喜欢喝绿茶"})
+        a.memory.apply({"action": "create", "content": "用户喜欢喝红茶"})
+        assert len(app.get_memory(a)["items"]) == len(app.old_memory.memories) == 3
+        edited = submit(**dict(m, value="用户只喝白水"))
+        expect_error(app.HTTPException, submit, **m)
+        assert a.memory.apply({"action": "update", "target_id": a.memory.memories[-1]["id"],
+                               "content": "用户喝果汁"})["action"] == "skipped"
+        assert not a.kb.search("咖啡") and a.kb.search("白水") and not b.kb.search("白水")
+        req = AsyncMock(json=AsyncMock(return_value=edited))
+        req.url.path = "/api/memory/delete"
+        loop.run_until_complete(app.post_memory(req, a))
+        assert not a.kb.search("白水") and len(a.memory.memories) == 2
+        auto = a.memory.memories[0]["id"]
+        with patch.object(app._memory.llm, "chat_simple", return_value=json.dumps(
+                {"action": "update", "target_id": str(auto), "content": "喜欢花茶"})):
+            assert a.memory.apply(a.memory.judge("test", ""))["action"] == "updated"
+        assert not a.kb.search("绿茶") and a.kb.search("花茶")
+        (a.kb_dir / "memory.txt").write_text("旧索引咖啡", encoding="utf8")
+        (a.kb_dir / "independent.txt").write_text("单独笔记", encoding="utf8")
+        assert not app.legacy_preview(a)["items"][0]["active"]
+        sid = app._ensure_day_session(a, app._today())
+        a.sessions.save_messages([{"role": "user", "content": "咖啡"}], sid)
+        app.old_sessions.sessions = a.sessions.sessions
+        revision = a.memory.revision
+        app.clear_memory(a)
+        assert not app._understanding_materials()[1]
+        assert a.memory.apply({"action": "create", "content": "旧任务"}, revision)["action"] == "stale"
+        assert not a.memory.memories and not a.kb.search("花茶")
+    finally:
+        app._unbind_globals(old, a)
+    restored = app.UserManager(app.DATA).context(uid)
+    with patch.object(restored.kb, "_embed", return_value=(np.zeros((1, 1)), False)):
+        original_load(restored.kb)
+    assert restored.kb.search("单独笔记") and not restored.kb.search("咖啡")
+    assert not restored.memory.memories and restored.sessions.get_messages(sid)
+    assert restored.settings.get("memory_cutoffs")[sid] == 1
+    print("PASS memory identity, corrections, stale jobs, clear, isolated documents and restart")
+
+
+def exercise_reminders(app, loop, uid, other):
+    a = app.users.context(uid)
+    b = app.users.context(other)
+    assert not app.notification_settings(b)["confirmed"]
+    prefs = app.delivery.preferences(a)
+    prefs["todo"]["email"] = True
+    prefs["news"]["app"] = False
+    req = AsyncMock(json=AsyncMock(return_value=prefs))
+    loop.run_until_complete(app.save_notifications(req, a))
+    assert app.UserManager(app.DATA).context(uid).settings.get("notifications") == prefs
+    with patch.object(app, "_push_news") as news:
+        app._run_push("news", force=True)
+        news.assert_not_called()
+    due = app.datetime.now().strftime("%Y-%m-%d %H:%M")
+    todo = app._add_todo(a, "delivery", due)["item"]
+    with patch.object(app._emailer, "deliver_email", side_effect=["failed", "accepted"]) as send:
+        app._run_todo_reminders()
+        app._run_todo_reminders()
+        assert send.call_count == 1 and len(a.inbox.items) == 1
+        assert not app._user_todos(a)[-1].get("reminded_at")
+        state = app.get_notifications(a)["history"][0]
+        assert state["email"] == "failed" and state["app"] == "sent"
+        with patch.object(app.time, "time", return_value=app.time.time() + 301):
+            app._run_todo_reminders()
+        assert send.call_count == 2 and app._user_todos(a)[-1]["reminded_at"]
+    assert not b.inbox.items and len(a.inbox.items) == 1
+    app.read_notifications(a)
+    assert not app.get_notifications(a)["unread"]
+    future = (app.datetime.now() + app.timedelta(days=1)).strftime("%Y-%m-%d %H:%M")
+    change = AsyncMock(json=AsyncMock(return_value={"id": todo["id"], "previous": due, "due": future}))
+    assert not loop.run_until_complete(app.reschedule(change, a))["item"].get("reminded_at")
+    with patch.object(app._emailer, "deliver_email", return_value="unknown") as send:
+        app._add_todo(a, "ambiguous", due)
+        app._run_todo_reminders()
+        app._run_todo_reminders()
+        assert send.call_count == 1 and app.get_notifications(a)["history"][0]["email"] == "unknown"
+    st = dict(email="a@example.invalid", smtp_sender="b@example.invalid", smtp_host="example.invalid",
+              smtp_auth_code="fake")
+    with patch.object(app._emailer.smtplib, "SMTP_SSL") as smtp:
+        client = smtp.return_value.__enter__.return_value
+        client.login.side_effect = TimeoutError
+        assert app._emailer.deliver_email("test", "", st) == "failed"
+        client.login.side_effect = None
+        client.sendmail.side_effect = TimeoutError
+        assert app._emailer.deliver_email("test", "", st) == "unknown"
+        client.sendmail.side_effect = None
+        client.sendmail.return_value = {}
+        smtp.return_value.__exit__.side_effect = TimeoutError
+        assert app._emailer.deliver_email("test", "", st) == "accepted"
+    prefs["news"]["email"] = True
+    a.settings.set("notifications", prefs)
+    count = len(a.inbox.items)
+    with patch.object(app._emailer, "deliver_email", return_value="failed") as send:
+        start = app.time.time()
+        app.delivery.deliver(a, "news", "news", "digest")
+        for seconds in (30, 305, 910, 1800, 3600):
+            with patch.object(app.time, "time", return_value=start + seconds):
+                app.delivery.retry_daily(a)
+        assert send.call_count == 3 and len(a.inbox.items) == count
+    with patch.object(app._emailer, "deliver_email") as send:
+        app.delivery.deliver(a, "news", "news", "digest", revision=a.memory.revision - 1)
+        send.assert_not_called()
+    print("PASS account channels, inbox, mail failure, safe retry, ambiguous result and rescheduling")
 
 
 def main():

@@ -21,6 +21,7 @@ import os
 import secrets
 import shutil
 import threading
+import asyncio
 import time
 from contextlib import contextmanager
 from datetime import datetime
@@ -112,6 +113,8 @@ class UserContext:
         self.dir.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
 
+        self.turn_lock = asyncio.Lock()
+        self.jobs_lock = threading.Lock()
         self.sessions_file = str(self.dir / "sessions.json")
         self.memory_file = str(self.dir / "memory.json")
         self.todos_file = str(self.dir / "todos.json")
@@ -152,14 +155,11 @@ class UserContext:
         self.memory = MemoryBank(self.memory_file)
         self.sessions = SessionStore(self.sessions_file)
         self.kb = RAGKnowledge(str(self.kb_dir))
-        try:
-            self.kb.auto_load()
-        except Exception:
-            pass
+        self.kb.memory = self.memory
         self.inbox = Inbox(str(self.dir / "notifications.json"))
         self.watch = WatchList(str(self.dir / "watch.json"))
 
-        self.agent = PersonalAgent(llm_client=self.llm, memory_bank=self.memory)
+        self.agent = PersonalAgent(llm_client=self.llm, memory_bank=self.memory, knowledge=self.kb)
 
         # 进程内缓存（理解度/情绪/兴趣映射）
         self.understanding_cache = {}

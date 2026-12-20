@@ -20,7 +20,7 @@ messages 存的就是 OpenAI 格式的消息列表（含 system 提示词、工�
 """
 
 import json
-from .storage import save_json
+from .storage import save_json, storage_lock
 import os
 import uuid
 from datetime import datetime
@@ -63,6 +63,14 @@ class SessionStore:
     def _save(self):
         os.makedirs(DATA_DIR, exist_ok=True)
         save_json(self.filepath, {"sessions": self.sessions, "active_id": self.active_id})
+
+    def commit(self, sid, **changes):
+        """用同一个原子替换发布消息与任务，失败时内存仍指向上次成功的版本。"""
+        with storage_lock:
+            updated = {**self.sessions[sid], **changes}
+            save_json(self.filepath, {"sessions": {**self.sessions, sid: updated},
+                                      "active_id": self.active_id})
+            self.sessions[sid] = updated
 
     def _latest_id(self) -> str | None:
         """按更新时间倒序，返回最近动过的那个会话 id"""

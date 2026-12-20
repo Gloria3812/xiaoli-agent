@@ -43,7 +43,7 @@ TODO_DETECT_PROMPT = """你是一个待办事项检测助手。分析下面的�
 AI: {ai_msg}"""
 
 
-def detect_todos(user_msg: str, ai_msg: str, existing_todos: list = None) -> dict:
+def detect_todos(user_msg: str, ai_msg: str, existing_todos: list = None, *, client=None, reference_time="") -> dict:
     """分析对话，检测待办事项"""
     existing = existing_todos or []
     existing_str = json.dumps(existing, ensure_ascii=False, indent=2)
@@ -56,8 +56,10 @@ def detect_todos(user_msg: str, ai_msg: str, existing_todos: list = None) -> dic
         existing_todos=existing_str,
     )
 
+    if reference_time:
+        prompt += "\n相对日期以原对话时间 " + reference_time + " 为准。"
     try:
-        result = llm.chat_simple(prompt, temperature=0.1)
+        result = (client or llm).chat_simple(prompt, temperature=0.1)
         result = result.strip()
         if result.startswith("```json"):
             result = result[7:]
@@ -67,4 +69,6 @@ def detect_todos(user_msg: str, ai_msg: str, existing_todos: list = None) -> dic
             result = result[:-3]
         return json.loads(result.strip())
     except Exception as e:
+        if client is not None:
+            raise
         return {"has_todo": False, "todos": [], "reason": f"检测失败: {e}"}

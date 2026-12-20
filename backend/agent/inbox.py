@@ -51,9 +51,9 @@ class Inbox:
         }
         if data is not None:
             item["data"] = data
-        self.items.append(item)
-        self.items = self.items[-50:]    # 最多保留最近 50 条，防止无限膨胀
-        self._save()
+        candidate = self.items[-49:] + [item]
+        save_json(self.filepath, candidate)
+        self.items = candidate
         return item
 
     def all(self) -> list[dict]:
@@ -64,9 +64,9 @@ class Inbox:
         return sum(1 for i in self.items if not i["read"])
 
     def mark_all_read(self):
-        for i in self.items:
-            i["read"] = True
-        self._save()
+        candidate = [dict(i, read=True) for i in self.items]
+        save_json(self.filepath, candidate)
+        self.items = candidate
 
     def clear(self):
         self.items = []

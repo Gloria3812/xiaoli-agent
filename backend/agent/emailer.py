@@ -65,14 +65,13 @@ def md_to_html(text: str) -> str:
             f"{html}</div>")
 
 
-def send_email(subject: str, body_html: str, st=None) -> str:
-    """发一封邮件，返回结果描述；没绑定/没配置就降级跳过，不抛异常"""
+def deliver_email(subject, body_html, st=None):
+    """区分明确拒绝和提交期间断线，只有前者或提交前失败可以安全重试。"""
     receiver = get_receiver_email(st)
-    if not receiver:
-        return "[跳过] 未绑定接收邮箱"
     host, port, sender, auth_code = _smtp_config(st)
-    if not all((host, port, sender, auth_code)):
-        return "[跳过] 未配置 SMTP（在设置里填发件邮箱 / SMTP 授权码）"
+    if not all((receiver, host, port, sender, auth_code)):
+        return "unconfigured"
+    state = "failed"
     try:
         msg = MIMEText(body_html, "html", "utf-8")
         msg["Subject"] = Header(subject, "utf-8")
@@ -80,7 +79,20 @@ def send_email(subject: str, body_html: str, st=None) -> str:
         msg["To"] = receiver
         with smtplib.SMTP_SSL(host, port, timeout=15, context=ssl.create_default_context()) as server:
             server.login(sender, auth_code)
-            server.sendmail(sender, [receiver], msg.as_string())
-        return "✅ 邮件已发送"
-    except Exception as e:
-        return f"[失败] 邮件发送出错（{type(e).__name__}）"
+            payload = msg.as_string()
+            state = "unknown"
+            try:
+                refused = server.sendmail(sender, [receiver], payload)
+                state = "failed" if refused else "accepted"
+            except (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused, smtplib.SMTPDataError):
+                state = "failed"
+    except Exception:
+        # QUIT 失败不能覆盖先前已获服务端确认的结果。
+        pass
+    return state
+
+
+def send_email(subject: str, body_html: str, st=None) -> str:
+    return {"accepted": "✅ 邮件服务已接受", "unconfigured": "[跳过] 未绑定邮箱或未配置 SMTP",
+            "failed": "[失败] 邮件未发送", "unknown": "[待核实] 邮件发送结果未知"}[
+                deliver_email(subject, body_html, st)]

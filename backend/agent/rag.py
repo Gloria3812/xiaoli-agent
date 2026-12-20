@@ -24,6 +24,7 @@ import re
 
 import requests
 import numpy as np
+from .runtime import count
 
 from .config import (
     KB_DIR,
@@ -38,6 +39,8 @@ class RAGKnowledge:
     def __init__(self, kb_dir: str = KB_DIR, chunk_size: int = CHUNK_SIZE):
         self.kb_dir = kb_dir
         self.chunk_size = chunk_size
+        self.memory = None
+        self.loaded = False
         self.chunks: list[dict] = []      # [{"id","text","source","chunk_idx"}, ...]
         self.vectors: np.ndarray = None   # 形状 [n_chunks, EMBED_DIM]
         self.embed_ok = True              # embedding 服务是否可用（余额不足会置 False）
@@ -89,6 +92,7 @@ class RAGKnowledge:
         ok = True
         for text in texts:
             try:
+                count("embedding")
                 resp = requests.post(
                     EMBED_API_URL,
                     headers={
@@ -102,6 +106,7 @@ class RAGKnowledge:
                     raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:120]}")
                 rows.append(resp.json()["data"][0]["embedding"])
             except Exception as e:
+                count("embedding_failed")
                 print(f"⚠️ embedding 失败（已降级为关键词检索）：{type(e).__name__}")
                 rows.append([0.0] * EMBED_DIM)
                 ok = False
@@ -129,11 +134,11 @@ class RAGKnowledge:
     # 加载：启动时读 knowledge/ 下所有 .txt 并向量化
     # ----------------------------------------------------------
     def auto_load(self) -> int:
-        if not os.path.isdir(self.kb_dir):
+        if self.loaded or not os.path.isdir(self.kb_dir):
             return 0
         loaded = 0
         for fn in sorted(os.listdir(self.kb_dir)):
-            if not fn.endswith(".txt"):
+            if not fn.endswith(".txt") or fn.casefold() == "memory.txt":
                 continue
             path = os.path.join(self.kb_dir, fn)
             text = self._read_file(path)
@@ -145,15 +150,19 @@ class RAGKnowledge:
                 self.embed_ok = False
             self._store(chunks, vectors, fn)
             loaded += 1
+        self.loaded = True
         return loaded
 
     # ----------------------------------------------------------
     # 添加：把一段文本加进知识库（写盘 + 向量化，重启不丢）
     # ----------------------------------------------------------
     def add_text(self, content: str, source: str = "manual") -> str:
+        self.auto_load()
         content = (content or "").strip()
         if not content:
             return "内容为空，未添加"
+        if source.strip().casefold() == "memory" or re.search(r"[/\\:]", source):
+            return "请使用独立的笔记名称，memory 为旧版记忆保留名"
         # 写进 knowledge/{source}.txt，下次启动 auto_load 会重新加载
         path = os.path.join(self.kb_dir, f"{source}.txt")
         with open(path, "a", encoding="utf-8") as f:
@@ -170,6 +179,21 @@ class RAGKnowledge:
     # Search：语义检索（embedding 不可用时降级为关键词检索）
     # ----------------------------------------------------------
     def search(self, query: str, top_k: int = TOP_K_RETRIEVAL) -> list[dict]:
+        self.auto_load()
+        docs = self._documents(query, top_k)
+        # 独立文档沿用向量检索。记忆从当前快照实时匹配，不复用旧向量、也不重传历史记录。
+        if not self.memory:
+            return docs
+        hits = []
+        for m in self.memory.memories:
+            score = self._keyword_score(query, m["content"])
+            if score:
+                hits.append((score, {"source": "长期记忆", "id": m["id"], "text": m["content"]}))
+        hits.sort(key=lambda hit: -hit[0])
+        matched = [h for _, h in hits]
+        return (matched[:1] + docs + matched[1:])[:top_k]
+
+    def _documents(self, query, top_k):
         if not self.chunks:
             return []
         # embedding 服务不可用（余额不足/网络故障）→ 降级
@@ -229,11 +253,15 @@ class RAGKnowledge:
     # 状态 / 清空
     # ----------------------------------------------------------
     def status(self) -> str:
-        if not self.chunks:
+        count = len(self.memory.memories) if self.memory else 0
+        if not self.loaded and os.path.isdir(self.kb_dir):
+            if any(n.endswith(".txt") and n.casefold() != "memory.txt" for n in os.listdir(self.kb_dir)):
+                return f"{count} 条实时记忆，独立文档可检索（按需加载）"
+        if not self.chunks and not count:
             return "知识库为空（把 .txt 放进 knowledge/ 目录，或用 kb_add 添加）"
         sources = sorted(set(c["source"] for c in self.chunks))
         mode = "向量检索" if self.embed_ok else "关键词检索(embedding 不可用)"
-        return f"{len(self.chunks)} 个片段，来源：{', '.join(sources)}（{mode}）"
+        return f"{count} 条实时记忆，{len(self.chunks)} 个片段，来源：{', '.join(sources)}（{mode}）"
 
     def clear(self):
         self.chunks = []

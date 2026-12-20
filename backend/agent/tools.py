@@ -12,6 +12,7 @@
 
 import json
 from .storage import save_json, storage_lock
+from .runtime import current_user, count
 import os
 import re
 from datetime import datetime
@@ -179,16 +180,19 @@ def _search_tavily(query: str, max_results: int = 5) -> list:
     主动服务（watch.py / pusher.py）拿它直接构建"可点击的资讯列表"。
     失败时返回空列表（不区分是网络错误还是没结果）。
     """
+    if not TAVILY_API_KEY:
+        return []
+    count("search")
     try:
         resp = requests.post(
             TAVILY_URL,
             json={"api_key": TAVILY_API_KEY, "query": query, "max_results": max_results},
             timeout=20,
         )
-        if resp.status_code != 200:
-            return []
+        resp.raise_for_status()
         return resp.json().get("results", [])
     except Exception:
+        count("search_failed")
         return []
 
 
@@ -327,32 +331,37 @@ def tool_list_files(path: str = ".") -> str:
 
 
 # ── 知识库 ──
+def _resource(name, fallback):
+    ctx = current_user.get()
+    return getattr(ctx, name) if ctx is not None else fallback
+
+
 def tool_kb_search(query: str, top_k: int = 3) -> str:
     """检索知识库"""
-    return kb.search_formatted(query, top_k)
+    return _resource("kb", kb).search_formatted(query, top_k)
 
 
 def tool_kb_add(content: str, source: str = "manual") -> str:
     """添加内容到知识库"""
-    return kb.add_text(content, source)
+    return _resource("kb", kb).add_text(content, source)
 
 
 def tool_kb_status() -> str:
     """查看知识库状态"""
-    return kb.status()
+    return _resource("kb", kb).status()
 
 
 # ── 待办管理 ──
 def _load_todos() -> list:
-    if not os.path.exists(TODO_FILE):
+    path = _resource("todos_file", TODO_FILE)
+    if not os.path.exists(path):
         return []
-    with open(TODO_FILE, "r", encoding="utf-8") as f:
+    with open(path, "r", encoding="utf-8") as f:
         return json.load(f)
 
 
 def _save_todos(todos: list):
-    os.makedirs(os.path.dirname(TODO_FILE), exist_ok=True)
-    save_json(TODO_FILE, todos)
+    save_json(_resource("todos_file", TODO_FILE), todos)
 
 
 def tool_todo_add(title: str, due: str = "") -> str:
@@ -407,12 +416,12 @@ def _complete_todo(todo_id):
 # ── 关键词监控（主动服务）──
 def tool_watch_add(keyword: str) -> str:
     """开始监控某个关键词"""
-    return watch.add(keyword)
+    return _resource("watch", watch).add(keyword)
 
 
 def tool_watch_list() -> str:
     """查看正在监控的关键词"""
-    kws = watch.all()
+    kws = _resource("watch", watch).all()
     if not kws:
         return "当前没有监控任何关键词"
     return "🔭 正在监控：" + "、".join(kws)
@@ -420,7 +429,7 @@ def tool_watch_list() -> str:
 
 def tool_watch_remove(keyword: str) -> str:
     """取消监控某个关键词"""
-    return watch.remove(keyword)
+    return _resource("watch", watch).remove(keyword)
 
 
 # ── 天气城市（设置）──
@@ -429,7 +438,7 @@ def tool_set_home_city(city: str) -> str:
     city = (city or "").strip()
     if not city:
         return "城市名不能为空"
-    settings.set("home_city", city)
+    _resource("settings", settings).set("home_city", city)
     return f"✅ 已把每日天气默认城市改成「{city}」，顶部天气框稍后自动刷新"
 
 
