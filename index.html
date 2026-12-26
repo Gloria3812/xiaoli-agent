@@ -442,7 +442,7 @@
     margin-left:auto;
     display:flex;align-items:center;gap:14px;
   }
-.app .nav .lang{color:rgba(255,255,255,.62);font-size:12.5px;letter-spacing:.04em;}
+.app .nav .lang{cursor:pointer;background:none;border:none;font-family:inherit;padding:10px 4px;color:rgba(255,255,255,.62);font-size:12.5px;letter-spacing:.04em;}
 .app .pill{
     padding:8px 16px;border-radius:999px;
     background:rgba(255,255,255,.9);color:#0b1a2b;
@@ -621,7 +621,10 @@
   }
   .app .tool-card .t-name{color:rgba(255,255,255,.92);}
   .app .tool-card .t-res{margin-top:4px;color:rgba(255,255,255,.55);white-space:pre-wrap;}
-  .app .msg .err{font-family:var(--wenkai);font-size:13px;color:#ffb9b9;}
+  .app .retry-action{font:inherit;color:inherit;background:none;border:0;cursor:pointer;
+    text-decoration:underline;text-underline-offset:4px;padding:7px 6px;}
+  .app .retry-action:disabled{opacity:.65;cursor:wait;}
+  .app .msg .err{overflow-wrap:anywhere;font-family:var(--wenkai);font-size:13px;color:#ffb9b9;}
   .app.chatting .h-hero h1,.app.chatting .h-hero .caption{display:none;}
   .app .composer .prompt{
     width:100%;border:0;outline:0;resize:none;background:transparent;
@@ -726,6 +729,12 @@
   .app .news-list::-webkit-scrollbar{display:none;}
   .app .news-item{font-family:var(--wenkai);font-size:12.5px;line-height:1.55;color:rgba(255,250,245,.9);
     display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+  .app .news-item[role=button]{cursor:pointer;flex:none;}
+  .app .news-item:not(.expanded) .n-body{display:none;}
+  .app .news-item[role=button] .n-time::after{content:"  展开";}
+  .app .news-item.expanded .n-time::after{content:"  收起";}
+  .app .news-item.expanded{display:block;overflow-wrap:anywhere;white-space:pre-line;}
+  .app .news-item .n-body{margin-top:6px;}
   .app .news-item .n-time{display:block;margin-top:3px;font-family:"JetBrains Mono",Consolas,monospace;
     font-size:9px;color:rgba(255,255,255,.45);}
   .app .news-empty{font-family:var(--wenkai);font-size:12px;color:rgba(255,255,255,.45);}
@@ -850,8 +859,6 @@
     overscroll-behavior-x:contain;
   }
   .app .p-swipe::-webkit-scrollbar{display:none;}
-  .app .p-swipe{cursor:grab;}
-  .app .p-swipe.dragging{cursor:grabbing;user-select:none;}
   .app .p-page{
     flex:0 0 100%;scroll-snap-align:start;
     display:flex;flex-direction:column;min-height:0;
@@ -884,13 +891,15 @@
     -webkit-backdrop-filter:blur(22px) saturate(120%);
     box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 14px 38px rgba(60,20,28,.10);
     opacity:0;transform:translateY(14px);
-    transition:opacity .5s ease,transform .55s var(--ease),box-shadow .3s ease,border-color .3s ease;
-    transition-delay:calc(var(--i,0) * 55ms);
+    transition:opacity .22s ease,transform .2s var(--ease),box-shadow .2s ease,border-color .2s ease;
   }
   .app .p-card:hover{transform:translateY(-4px);border-color:rgba(255,255,255,.32);
     box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 20px 48px rgba(60,20,28,.16);}
   .app .p-card:active{transform:translateY(-1px) scale(.996);}
   .app .personal.show .p-card{opacity:1;transform:none;}
+  @media (hover:hover) and (pointer:fine){
+    .app .personal.show .p-card:hover{transform:translateY(-3px);}
+  }
   .app .p-eyebrow{font-family:var(--wenkai);font-size:14px;font-weight:600;letter-spacing:.06em;margin-bottom:14px;color:rgba(255,255,255,.96);}
   .app .p-num{font-family:"Noto Serif SC","Songti SC",SimSun,serif;font-size:46px;line-height:1;font-weight:400;letter-spacing:.01em;}
   .app .p-label{font-family:var(--wenkai);font-size:12.5px;color:rgba(255,255,255,.72);margin-top:8px;}
@@ -948,7 +957,6 @@
   .app .p-pills span{font-family:var(--wenkai);font-size:12px;padding:6px 14px;border-radius:999px;
     background:rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.28);color:rgba(255,255,255,.9);}
   .app .p-pills b{font-weight:600;margin-left:4px;}
-  .app .p-note{margin:26px 0 0;text-align:center;font-family:var(--wenkai);font-size:11.5px;color:rgba(255,255,255,.42);}
   @media (max-height:850px) and (min-width:1101px){
     .app .p-wrap{padding-top:76px;}
     .app .p-head{margin-bottom:14px;}
@@ -959,7 +967,6 @@
     .app .p-goals-row b{font-size:26px;}
     .app .p-rhythm{height:46px;}
     .app .p-growth svg{height:74px;}
-    .app .p-note{margin-top:14px;}
   }
   @media (max-width:1100px){
     .app .p-card{grid-column:span 24!important;}
@@ -1093,6 +1100,7 @@
     color:rgba(255,255,255,.75);cursor:default;transition:background .15s ease;
   }
   .app .cal-cell.empty{visibility:hidden;}
+  .app .cal-cell[role=button]{cursor:pointer;}
   .app .cal-cell.has{cursor:pointer;background:rgba(255,255,255,.10);}
   .app .cal-cell.has:hover{background:rgba(255,255,255,.22);}
   .app .cal-cell.has::after{
@@ -1505,13 +1513,6 @@
     opacity:0;transform:translateY(14px);
     transition:opacity .5s ease,transform .55s var(--ease);}
   .app .settings.show .s-card{opacity:1;transform:none;}
-  .app .s-grid > .s-card:nth-child(1){transition-delay:0ms;}
-  .app .s-grid > .s-card:nth-child(2){transition-delay:55ms;}
-  .app .s-grid > .s-card:nth-child(3){transition-delay:110ms;}
-  .app .s-grid > .s-card:nth-child(4){transition-delay:165ms;}
-  .app .s-grid > .s-card:nth-child(5){transition-delay:220ms;}
-  .app .s-grid > .s-card:nth-child(6){transition-delay:275ms;}
-  .app .s-grid > .s-card:nth-child(7){transition-delay:330ms;}
   @media (prefers-reduced-motion: reduce){
     .app .s-card,.app .s-nav{opacity:1;transform:none;transition:none;}
   }
@@ -1617,16 +1618,22 @@
     padding:8px 18px;border-radius:999px;background:rgba(40,24,30,.78);color:#fff;
     font-family:var(--wenkai);font-size:12px;opacity:0;pointer-events:none;transition:opacity .25s ease,transform .25s ease;}
   .app .s-toast.show{opacity:1;transform:translate(-50%,0);}
-  .app .s-confirm{position:fixed;inset:0;z-index:11;display:none;align-items:center;justify-content:center;
+  .s-confirm{position:fixed;inset:0;z-index:11;display:none;align-items:center;justify-content:center;
     background:rgba(24,14,20,.35);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);}
-  .app .s-confirm.open{display:flex;}
-  .app .s-confirm-box{width:min(360px,90vw);padding:22px;border-radius:18px;color:#fff;
+  .s-confirm.open{display:flex;z-index:10000;position:fixed;top:var(--phone-y,0px);height:var(--phone-h,100dvh);bottom:auto;box-sizing:border-box;}
+  .s-confirm.open .s-confirm-box{max-height:95%;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;}
+  .s-confirm input{box-sizing:border-box;width:100%;margin-top:12px;padding:10px 12px;
+    font:16px var(--wenkai);border:1px solid rgba(255,255,255,.24);border-radius:12px;color:inherit;background:rgba(255,255,255,.12);}
+  .s-confirm.editing .ok{background:rgba(255,255,255,.85);color:#5a3a42;}
+  .s-confirm .ok:disabled{opacity:.5;cursor:default;}
+  .app #sChips button{max-width:100%;overflow-wrap:anywhere;}
+  .s-confirm-box{width:min(360px,90vw);padding:22px;border-radius:18px;color:#fff;
     background:rgba(60,38,46,.85);border:1px solid rgba(255,255,255,.16);
     box-shadow:0 24px 60px rgba(0,0,0,.3);font-family:var(--wenkai);font-size:13px;line-height:1.6;}
-  .app .s-confirm-box .btns{display:flex;gap:10px;justify-content:flex-end;margin-top:18px;}
-  .app .s-confirm-box button{border:0;cursor:pointer;padding:7px 16px;border-radius:999px;font-family:var(--wenkai);font-size:12px;}
-  .app .s-confirm-box .ok{background:rgba(255,120,120,.85);color:#fff;}
-  .app .s-confirm-box .no{background:rgba(255,255,255,.16);color:#fff;}
+  .s-confirm-box .btns{display:flex;gap:10px;justify-content:flex-end;margin-top:18px;}
+  .s-confirm-box button{border:0;cursor:pointer;padding:7px 16px;border-radius:999px;font-family:var(--wenkai);font-size:12px;}
+  .s-confirm-box .ok{background:rgba(255,120,120,.85);color:#fff;}
+  .s-confirm-box .no{background:rgba(255,255,255,.16);color:#fff;}
   html.no-anim *{transition:none!important;animation:none!important;}
   @media (max-width:1100px){
     .app .s-head,.app .s-body{padding-left:0;}
@@ -1879,7 +1886,7 @@
     .app .s-field,.app .s-field input{min-width:0;}
     .app .s-music-list{max-height:none;}
     .app .s-card button,.app .s-music-import,.app .s-field input,.app .td-form input,.app .td-form button,
-    .app .td-item,.app .s-confirm button,.app .hist-bar button{min-height:44px;}
+    .app .retry-action,.app .td-item,.s-confirm button,.app .hist-bar button{min-height:44px;}
     .app .td-item,.app .td-head{align-items:center;}
     .app .td-text{min-width:0;overflow-wrap:anywhere;}
     .app .td-form input{width:100%;}
@@ -1931,10 +1938,10 @@
     .app .mp-track{position:relative;overflow:visible;}
     .app .mp-track::before{content:"";position:absolute;inset:-10px 0;}
     .app .mp-fill{border-radius:inherit;}
-    .app .ws-modal,.app .und-modal,.app .cal-modal,.app .s-confirm{
+    .app .ws-modal,.app .und-modal,.app .cal-modal{
       position:absolute;inset:0;padding:calc(env(safe-area-inset-top) + 10px) var(--edge) calc(10px + var(--safe-b));
     }
-    .app .ws-panel,.app .und-panel,.app .cal-panel,.app .s-confirm-box{
+    .app .ws-panel,.app .und-panel,.app .cal-panel,.s-confirm-box{
       max-height:100%;max-width:100%;overflow:auto;overscroll-behavior:contain;padding:16px;
     }
     .app .ws-file{min-height:44px;flex-wrap:wrap;}
@@ -1948,8 +1955,6 @@
     .app .cal-cell{height:42px;}
     .app .cal-foot{flex-wrap:wrap;}
     .app .cal-foot button{flex:auto;}
-    .app .news-item:not(.expanded) .n-body{display:none;}
-    .app .news-item.expanded{display:block;overflow-wrap:anywhere;white-space:pre-line;}
     .app .s-chips button{overflow-wrap:anywhere;max-width:100%;}
     .app .mp-btn:disabled{cursor:default;opacity:.55;}
     .corner button{width:44px;height:44px;}
@@ -1995,6 +2000,44 @@
     .m-tiny .app .composer .prompt{max-height:26px;}
     .m-tiny .app .attach-list{margin-bottom:2px;}
     .m-short .hero{bottom:6%;max-height:85%;}
+  }
+
+  .app .p-orbit{pointer-events:none;}
+  .app .cal-panel{max-height:90dvh;overflow-y:auto;overscroll-behavior:contain;}
+  .app .cal-status{grid-column:1/-1;display:grid;place-items:center;min-height:min(196px,34dvh);
+    font:14px var(--wenkai);color:inherit;}
+  .app button.cal-status{cursor:pointer;border:none;background:transparent;}
+  .app .p-card[role=button]{cursor:pointer;}
+  .app :is(button,a,[role=button]):focus-visible{outline:2px solid currentColor;outline-offset:2px;}
+  .app :is(.s-nav button,.m-nav button,.s-actions button,.personal.show .p-card,.trace-head):active{
+    transform:scale(.985);transition:transform .08s ease-out;}
+  .app :is(#profileRetry,#personalRetry){cursor:pointer;align-self:flex-start;font:14px var(--wenkai);
+    padding:10px 16px;border:1px solid rgba(255,255,255,.24);background:rgba(255,255,255,.1);
+    border-radius:22px;color:white;letter-spacing:.02em;}
+  .app #personalRetry:not([hidden]){display:block;margin:4px auto 12px;}
+  .app :is(#profileRetry,#personalRetry)[hidden]{display:none;}
+  @media(min-width:1101px){
+    .app .s-nav{position:sticky;top:8px;height:fit-content;max-height:calc(100dvh - 96px);overflow-y:auto;}
+    .app .s-nav button{flex:none;}
+  }
+  @media(min-width:761px){.app .s-grid>.s-card{scroll-margin-top:8px;}}
+  @media(prefers-reduced-motion:no-preference){
+    html:not(.no-anim) .app .settings[data-section] :is(.m-selected,.s-config,.s-appearance){
+      animation:sectionEnter .18s ease-out;}
+    @keyframes sectionEnter{from{opacity:.35;transform:translateY(5px);}}
+  }
+  @media(prefers-reduced-motion:reduce){
+    .app :is(.m-nav,.s-nav,.personal,.settings,.thread,.nav,.und-modal,.cal-modal) *{
+      transition:none!important;animation:none!important;scroll-behavior:auto!important;}
+  }
+  .app #jumpLatest{position:absolute;z-index:4;align-self:center;transform:translateY(-100%);
+    border:1px solid rgba(255,255,255,.26);border-radius:24px;color:white;
+    background:rgba(255,255,255,.12);box-shadow:0 4px 30px rgba(0,0,0,.1);
+    backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+    font:14px var(--wenkai);padding:9px 17px;cursor:pointer;}
+  .app #jumpLatest[hidden]{display:none;}
+  @media(min-width:761px) {
+    .app .trace:not(.collapsed) .trace-body{max-height:min(52dvh,640px);overflow-y:auto;}
   }
 </style>
 </head>
@@ -2109,14 +2152,20 @@
     refreshButton();
   });
 
-  if (authBtn) authBtn.addEventListener('click', function (e) {
+  if (authBtn) authBtn.addEventListener('click', async function (e) {
     e.preventDefault();
     if (loggedIn) {
-      if (!window.confirm('退出当前账号？')) return;
-      fetch('/api/logout', { method: 'POST' }).then(function (r) {
+      if (!await window.xlConfirm('退出当前账号？本标签页的聊天草稿会一起清除。',{yes:'退出'})) return;
+      authBtn.disabled = true;
+      try {
+        const r = await fetch('/api/logout', {method:'POST'});
         if (!r.ok) throw new Error();
+        window.dispatchEvent(new Event('xl-logout'));
         location.reload();
-      }).catch(function () { window.alert('退出失败，请检查网络后重试。'); });
+      } catch (_) {
+        authBtn.disabled = false;
+        await window.xlConfirm('退出失败，请检查网络后重试。',{notice:true});
+      }
       return;
     }
     if (body.classList.contains('choosing-auth')) closePanel();
@@ -2258,7 +2307,7 @@
         <span class="nav-ind" id="navInd"></span>
       </div>
       <div class="right">
-        <span class="lang">中文 ▾</span>
+        <button type="button" class="lang" id="navNotices">通知</button>
         <button class="pill" id="back">回到开屏</button>
       </div>
     </nav>
@@ -2309,7 +2358,7 @@
         <button type="button" class="panel-link" id="memManage">管理</button>
       </div>
       <div class="mem-list" id="memList">
-        <div class="mem-empty">还没有记忆</div>
+        <div class="mem-empty">正在读取记忆…</div>
       </div>
     </aside>
 
@@ -2355,7 +2404,7 @@
           </div>
         </form>
         <div class="td-list" id="tdList">
-          <div class="td-empty">暂无待办</div>
+          <div class="td-empty">正在读取待办…</div>
         </div>
       </aside>
 
@@ -2365,7 +2414,7 @@
           <button class="panel-link" id="noticeLink" type="button">通知中心</button>
         </div>
         <div class="news-list" id="newsList">
-          <div class="news-empty">暂无资讯</div>
+          <div class="news-empty">正在读取资讯…</div>
         </div>
       </aside>
     </div>
@@ -2382,6 +2431,7 @@
 
       <div class="thread" id="thread" aria-live="polite"></div>
 
+      <button id="jumpLatest" hidden>↓ 回到底部</button>
       <div class="composer glass">
         <div class="attach-list" id="attachList"></div>
         <textarea id="prompt" class="prompt" rows="1"
@@ -2405,7 +2455,7 @@
   </div>
 
   <!-- ============ 对话日历 ============ -->
-  <div class="cal-modal" id="calModal" aria-hidden="true">
+  <div class="cal-modal" id="calModal" role="dialog" aria-modal="true" aria-label="对话日历" aria-hidden="true">
     <div class="cal-panel">
       <div class="cal-head">
         <button class="cal-nav" id="calPrev" aria-label="上个月">‹</button>
@@ -2474,7 +2524,7 @@
   </div>
 
   <!-- ============ 了解程度详情 ============ -->
-  <div class="und-modal" id="undModal" aria-hidden="true">
+  <div class="und-modal" id="undModal" role="dialog" aria-modal="true" aria-label="用户画像" aria-hidden="true">
     <div class="und-panel">
       <div class="und-head">
         <b>小璃对你的了解</b>
@@ -2487,7 +2537,7 @@
   </div>
 
   <!-- ============ 情绪气象站详情 ============ -->
-  <div class="und-modal" id="emoModal" aria-hidden="true">
+  <div class="und-modal" id="emoModal" role="dialog" aria-modal="true" aria-label="情绪气象站" aria-hidden="true">
     <div class="und-panel">
       <div class="und-head">
         <b>情绪气象站</b>
@@ -2500,7 +2550,7 @@
     </div>
   </div>
   <!-- 复用详情面板，手机上从 Personal 查看记忆 -->
-  <div class="und-modal" id="memoryModal" aria-hidden="true" role="dialog" aria-label="记忆库">
+  <div class="und-modal" id="memoryModal" aria-hidden="true" aria-modal="true" role="dialog" aria-label="记忆库">
     <div class="und-panel">
       <div class="und-head"><b>记忆库</b><button type="button" class="und-close" aria-label="关闭">×</button></div>
       <div class="und-list"></div>
@@ -2518,6 +2568,7 @@
         <span class="p-tag">小璃 · 个人空间</span>
       </header>
 
+      <button type="button" class="p-tag" id="personalRetry" hidden>个人空间加载失败，点击重试</button>
       <div class="p-swipe" id="pTrack">
         <section class="p-page">
         <div class="p-grid">
@@ -2543,14 +2594,14 @@
         <article class="p-card p5" style="--i:1;grid-column:span 5">
           <span class="p-icon"><svg viewBox="0 0 24 24"><path d="M8 4a4 4 0 0 0-4 4v10h2v-5h2v5h2V8a4 4 0 0 0-2-4zm8 0a4 4 0 0 1 4 4v10h-2v-5h-2v5h-2V8a4 4 0 0 1 2-4z"/></svg></span>
           <div class="p-eyebrow">02 · 记忆库</div>
-          <div class="p-num" id="cMemory">0</div>
+          <div class="p-num" id="cMemory">—</div>
           <div class="p-label">条记忆记录</div>
         </article>
 
         <article class="p-card p7" style="--i:2;grid-column:span 7">
           <span class="p-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg></span>
           <div class="p-eyebrow">03 · 兴趣宇宙</div>
-          <div class="p-num" id="cInterests">0</div>
+          <div class="p-num" id="cInterests">—</div>
           <div class="p-label">个活跃兴趣领域</div>
           <div class="p-orbit">
             <i style="left:8px;top:10px;width:5px;height:5px"></i>
@@ -2564,9 +2615,9 @@
           <span class="p-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></span>
           <div class="p-eyebrow">04 · 目标与计划</div>
           <div class="p-goals-row">
-            <div><b id="cDoing">0</b><span>进行中</span></div>
-            <div><b id="cDone">0</b><span>已完成</span></div>
-            <div><b id="cUpcoming">0</b><span>待开始</span></div>
+            <div><b id="cDoing">—</b><span>进行中</span></div>
+            <div><b id="cDone">—</b><span>已完成</span></div>
+            <div><b id="cUpcoming">—</b><span>待开始</span></div>
           </div>
           <div class="p-track"><span id="goalBar"></span></div>
         </article>
@@ -2603,15 +2654,15 @@
         <article class="p-card p7" style="--i:7;grid-column:span 4">
           <span class="p-icon"><svg viewBox="0 0 24 24"><path d="M4 6h16v10H9l-5 4z"/></svg></span>
           <div class="p-eyebrow">08 · 对话统计</div>
-          <div class="p-num" id="cMsgs">0</div>
-          <div class="p-label">条交流 · <span id="cSessions">0</span> 个会话</div>
+          <div class="p-num" id="cMsgs">—</div>
+          <div class="p-label">条交流 · <span id="cSessions">—</span> 个会话</div>
         </article>
 
         <article class="p-card p5" style="--i:8;grid-column:span 4">
           <span class="p-icon"><svg viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4z"/></svg></span>
-          <div class="p-eyebrow">09 · 心情日记</div>
+          <div class="p-eyebrow">09 · 记忆摘录</div>
           <div class="p-mood" id="moodList"></div>
-          <div class="p-label">生活片段与感悟</div>
+          <div class="p-label">最近三条 · 查看记忆库</div>
         </article>
 
         <article class="p-card p-ai" style="--i:9;grid-column:span 7">
@@ -2619,13 +2670,12 @@
           <div class="p-eyebrow">10 · AI 认知</div>
           <p>小璃正在逐渐了解你，让每一次交流都更加默契。</p>
           <div class="p-pills">
-            <span>已了解<b id="aiKnown">0</b></span>
-            <span>待确认<b id="aiPending">0</b></span>
-            <span>新发现<b id="aiNew">0</b></span>
+            <span>已了解<b id="aiKnown">—</b></span>
+            <span>待确认<b id="aiPending">—</b></span>
+            <span>新发现<b id="aiNew">—</b></span>
           </div>
         </article>
       </div>
-      <p class="p-note">概念布局示意 · 部分数据为设计占位</p>
       </section>
       </div>
     </div>
@@ -2690,12 +2740,14 @@
                 </div>
               </div>
             </div>
+            <div id="profileReadStatus" class="s-sub" hidden></div>
+            <button id="profileRetry" type="button" hidden>资料未保存 · 点击重试</button>
             <input type="file" id="avatarInput" accept="image/*" hidden>
           </article>
 
           <article class="s-card c13" id="s-pref">
             <div class="s-h"><span class="ico">♡</span>偏好设置</div>
-            <div class="s-sub">记下你喜欢的陪伴方式，仅保存在本机</div>
+            <div class="s-sub">保存在本机。可在「对话风格」中将选择填入聊天草稿。</div>
             <div class="s-chips" id="sChips">
               <button data-pref="简洁高效" class="on">简洁高效</button>
               <button data-pref="温柔治愈">温柔治愈</button>
@@ -2715,7 +2767,7 @@
               <label class="s-music-import">＋ 导入音乐<input type="file" id="musicInput" accept="audio/*" multiple hidden></label>
               <span class="s-email-status" id="musicStatus"></span>
             </div>
-            <div class="s-music-list" id="musicList"><div class="s-music-empty">还没有音乐</div></div>
+            <div class="s-music-list" id="musicList"><div class="s-music-empty">正在读取音乐库…</div></div>
           </article>
 
           <article class="s-card c8" id="s-notify">
@@ -2731,12 +2783,13 @@
 
           <article class="s-card c7" id="s-style">
             <div class="s-h"><span class="ico">✦</span>对话风格</div>
-            <div class="s-sub">在本机记录偏好，不会改变小璃的人设</div>
+            <div class="s-sub">仅保存在本机，填入草稿并发送后才会告诉小璃。</div>
             <div class="s-styles" id="sStyles">
               <button data-style="温柔知性" class="on"><span>温柔知性</span><span class="chk">✓</span></button>
               <button data-style="理性专业"><span>理性专业</span><span class="chk">✓</span></button>
               <button data-style="活泼有趣"><span>活泼有趣</span><span class="chk">✓</span></button>
             </div>
+            <div class="s-actions"><button type="button" id="usePreferences">将偏好与风格填入草稿</button></div>
           </article>
 
           <article class="s-card c13" id="s-data">
@@ -2830,17 +2883,18 @@
       </div>
     </div>
   </div>
-  <div class="s-toast" id="sToast"></div>
-  <div class="s-confirm" id="sConfirm">
+  <div class="s-toast" id="sToast" role="status"></div>
+</div>
+  <div class="s-confirm" id="sConfirm" role="dialog" aria-modal="true" aria-labelledby="sConfirmText">
     <div class="s-confirm-box">
       <div id="sConfirmText"></div>
+      <input hidden id="sConfirmInput" aria-labelledby="sConfirmText" autocomplete="off" maxlength="40">
       <div class="btns">
         <button class="no" id="sConfirmNo">取消</button>
         <button class="ok" id="sConfirmYes">确认</button>
       </div>
     </div>
   </div>
-</div>
 
 <script>
 (function () {
@@ -3279,7 +3333,9 @@
       if (!res.ok) {
         let msg = res.statusText;
         try { msg = (await res.json()).error || msg; } catch (e) {}
-        throw new Error(msg);
+        const error = new Error(msg || '发送失败');
+        error.rejected = res.status >= 400 && res.status < 500;
+        throw error;
       }
       const reader = res.body.getReader();
       const dec = new TextDecoder();
@@ -3299,7 +3355,7 @@
           yield evt;
         }
       }
-      throw new Error('连接中断，尚未确认保存，请查看聊天记录');
+      throw new Error('连接中断，尚未确认保存');
     }
   };
 
@@ -3311,7 +3367,8 @@
       String(d.getMonth() + 1).padStart(2, '0') + '.' +
       String(d.getDate()).padStart(2, '0');
     logoDate.title = '查看对话日历';
-    logoDate.addEventListener('click', function (e) {
+    logoDate.closest('a').setAttribute('aria-label','小璃 · 查看对话日历');
+    logoDate.closest('a').addEventListener('click', function (e) {
       e.preventDefault(); e.stopPropagation();
       openCalendar();
     });
@@ -3324,22 +3381,42 @@
   var sendBtn = document.getElementById('send');
   var busy = false, ac = null, uploading = false, switchingDay = false;
   var phone = matchMedia('(max-width:760px), (max-width:960px) and (max-height:520px) and (pointer:coarse)');
-  var followReply = true;
-  function scrollThread() {
-    if (!phone.matches || followReply) thread.scrollTop = thread.scrollHeight;
+  var followReply = true, scrollFrame = 0;
+  var jumpLatest = document.getElementById('jumpLatest');
+  function updateJump() {
+    jumpLatest.hidden = followReply || !thread.clientHeight;
+    if (!jumpLatest.hidden) {
+      jumpLatest.style.top = (thread.offsetTop + thread.clientHeight - 6) + 'px';
+      const label = app.classList.contains('viewing-history') ? '↓ 回到底部' : '↓ 回到最新';
+      if (jumpLatest.textContent !== label) jumpLatest.textContent = label;
+    }
   }
+  function scrollThread() {
+    if (scrollFrame) return;
+    scrollFrame = requestAnimationFrame(function () {
+      scrollFrame = 0;
+      if (followReply) thread.scrollTop = thread.scrollHeight;
+      else if (thread.clientHeight && thread.scrollHeight - thread.clientHeight - thread.scrollTop < 36) followReply = true;
+      updateJump();
+    });
+  }
+  jumpLatest.onclick = function () {
+    followReply = true;
+    scrollThread();
+  };
   function updateSend() {
     sendBtn.disabled = uploading || switchingDay || (!busy && (prompt.disabled ||
       (!prompt.value.trim() && !(pendingFiles && pendingFiles.length))));
   }
   thread.addEventListener('scroll', function () {
-    if (thread.clientHeight) followReply = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 45;
+    if (!thread.clientHeight) return;
+    var nearEnd = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 36;
+    if (nearEnd !== followReply) {
+      followReply = nearEnd;
+      updateJump();
+    }
   }, {passive:true});
-  if (window.ResizeObserver) {
-    new ResizeObserver(function () {
-      if (phone.matches) scrollThread();
-    }).observe(thread);
-  }
+  if (window.ResizeObserver) new ResizeObserver(scrollThread).observe(thread);
 
   /* 顶部不做渐隐：消息滚动到聊天框顶边时直接干净截断 */
 
@@ -3450,6 +3527,7 @@
     thread.appendChild(row);
     thread.classList.add('has-msg');
     scrollThread();
+    return e;
   }
 
   function setBusy(b) {
@@ -3660,8 +3738,55 @@
     renderTrace(trace._trace);
   }
 
+  // 只暂存当前标签页、当前账号的未发送文字。附件和工作区引用不落盘。
+  let draftKey = '', draftWarning = false;
+  function saveDraft() {
+    if (!draftKey) return;
+    try {
+      if (prompt.value) sessionStorage.setItem(draftKey,prompt.value);
+      else sessionStorage.removeItem(draftKey);
+    } catch (_) {
+      if (!draftWarning) sToast('浏览器未能暂存草稿，请先保留文字');
+      draftWarning = true;
+    }
+  }
+  function setDraft(value) {
+    prompt.value = value;
+    growPrompt();
+    updateSend();
+    saveDraft();
+  }
+  window.xlAccount.then(account=>{
+    if (!account?.username) return;
+    draftKey='xl-draft:'+account.username;
+    if (prompt.value) return saveDraft();
+    try {
+      const saved=sessionStorage.getItem(draftKey);
+      if (saved) {
+        prompt.value=saved;
+        growPrompt();
+        updateSend();
+      }
+    } catch (_) {}
+  });
+  prompt.addEventListener('input',saveDraft);
+  window.addEventListener('xl-logout',()=>{
+    const key=draftKey;
+    draftKey='';
+    try { if (key) sessionStorage.removeItem(key); } catch (_) {}
+  });
+  function recoveryButton(parent,label,action) {
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='retry-action';
+    button.textContent=label;
+    button.onclick=action;
+    parent.appendChild(button);
+    return button;
+  }
   async function send() {
-    var text = (prompt.value || '').trim();
+    const original = prompt.value;
+    var text = original.trim();
     if ((!text && !pendingFiles.length) || busy || uploading || switchingDay || prompt.disabled) return;
     if (app.classList.contains('preview-blank')) {
       app.classList.remove('preview-blank');
@@ -3682,7 +3807,9 @@
     }
     if (!att) return;
     followReply = true;
+    thread.querySelectorAll('.send-recovery').forEach(row=>row.remove());
     prompt.value = '';
+    saveDraft();
     prompt.style.height = 'auto';
     var outgoing = text + att.extra;
     var sent = addMsg('user', [text, att.names.length ? '📎 ' + att.names.join('、') : ''].filter(Boolean).join('\n'));
@@ -3698,7 +3825,14 @@
     ac = new AbortController();
     var acc = '';
     var got = false;
-    var trace = null, toolResults = [];
+    var trace = null, toolResults = [], paintFrame = 0;
+    function paintReply() {
+      if (!paintFrame) return;
+      cancelAnimationFrame(paintFrame);
+      paintFrame = 0;
+      bd.innerHTML = renderMarkdown(acc);
+      scrollThread();
+    }
     // 只在流结束或显式取消时结束轨迹，长工具调用仍然显示运行中。
     try {
       for await (const evt of XiaoLiAPI.streamChat(outgoing, ac.signal, att.images, att.refs)) {
@@ -3710,10 +3844,10 @@
               addTraceStep(trace, '整理回答', 'running');
             }
           }
+          if (!evt.text) continue;
           if (!got) { got = true; bubble.classList.remove('typing-bubble'); bd.textContent = ''; }
           acc += evt.text || '';
-          bd.innerHTML = renderMarkdown(acc);
-          scrollThread();
+          if (!paintFrame) paintFrame = requestAnimationFrame(paintReply);
         } else if (evt.type === 'thinking') {
           if (!trace) {
             trace = createTrace();
@@ -3755,11 +3889,17 @@
           throw new Error(evt.message || '出错了');
         }
       }
+      paintReply();
       if (trace) completeTrace(trace);
       if (got && app.matches('.personal-open,.settings-open,.today-open') && sState.notify_msg!=='关闭')
         sToast('小璃回复了你的消息');
-      if (!got) { bubble.classList.remove('typing-bubble'); bd.textContent = '（没有收到内容）'; }
+      if (!got) {
+        bubble.classList.remove('typing-bubble');
+        bd.textContent = '没有收到文字回复，请先核对今日记录。';
+        recoveryButton(bd,'查看今日记录',()=>loadDay(todayStr()));
+      }
     } catch (e) {
+      paintReply();
       if (trace) {
         trace._trace.interrupted = e.name === 'AbortError' ? '已停止接收' : '回复中断';
         if (e.name !== 'AbortError') failTrace(trace, e.message);
@@ -3767,8 +3907,7 @@
       completeTrace(trace);
       bubble.classList.remove('typing-bubble');
       if (e && e.name === 'AbortError') {
-        if (acc) bd.innerHTML = renderMarkdown(acc);
-        else bd.textContent = '（已停止接收）';
+        if (!acc) bd.textContent = '（已停止接收）';
         if (toolResults.length) {
           const receipt=document.createElement('div');
           receipt.textContent='已执行的操作及结果：'+toolResults.join(' · ');
@@ -3778,14 +3917,44 @@
         }
       } else {
         if (!acc && !bubble.querySelector('.ws-result')) bubble.parentElement.remove();
-        if (!got && att.refs.length && !pendingFiles.length && !prompt.value) {
+        const rejected = e.rejected && !got && !trace && !toolResults.length;
+        const vacant = !pendingFiles.length && !prompt.value;
+        if (vacant && !got && !trace && !toolResults.length) {
           sent.parentElement.remove();
-          prompt.value = text;
-          pendingFiles = att.files;
-          growPrompt();
+          pendingFiles = att.files.slice();
           renderAttach();
+          setDraft(original);
         }
-        addError(e && e.message ? e.message : String(e));
+        const reason=e instanceof TypeError ? '网络连接中断' : (e.message || '回复中断');
+        const err=addError(rejected ? reason : reason+'。请先核对今日记录，避免重复执行。');
+        if (!rejected) {
+          recoveryButton(err,'查看今日记录',()=>loadDay(todayStr()));
+        } else if (vacant) {
+          err.parentElement.classList.add('send-recovery');
+          recoveryButton(err,'重新发送',()=>{
+            if (prompt.value!==original || pendingFiles.length!==att.files.length ||
+                pendingFiles.some((file,i)=>file!==att.files[i])) {
+              return sToast('草稿已更改，请用发送键确认');
+            }
+            send();
+          });
+        }
+        if (rejected && /API\s*Key/i.test(reason)) {
+          recoveryButton(err,'打开功能配置',()=>{
+            if (phone.matches) goMobile('settings'); else navSettings.click();
+            settingsEl.querySelector('[data-view="config"]').click();
+          });
+        }
+        if (!vacant || got || trace) {
+          recoveryButton(err,'恢复原稿',function(){
+            if (uploading || busy || switchingDay) return sToast('请稍等当前操作完成');
+            if (pendingFiles.length && att.files.length) return sToast('请先处理正在编辑的附件');
+            if (att.files.length) {pendingFiles=att.files.slice();renderAttach();}
+            setDraft([prompt.value,original].filter(Boolean).join('\n'));
+            this.remove();
+            prompt.focus({preventScroll:true});
+          });
+        }
       }
     } finally {
       completeTrace(trace);
@@ -3793,7 +3962,7 @@
       setBusy(false);
       loadTodos();      // 小璃可能在对话里加了待办，回头刷新一下面板
       setTimeout(loadMemory, 2000);   // 记忆在后处理线程里更新，晚一点再拉
-      if (!phone.matches && !app.matches('.personal-open,.settings-open')) prompt.focus();
+      if (!phone.matches && document.activeElement === sendBtn && !app.matches('.personal-open,.settings-open')) prompt.focus({preventScroll:true});
     }
   }
 
@@ -3910,7 +4079,7 @@
   if (attachInput) attachInput.addEventListener('change', function () {
     for (var i = 0; i < attachInput.files.length; i++) {
       var f = attachInput.files[i];
-      if (!f || !f.size) continue;
+      if (!f || !f.size) {sToast('空文件无法作为聊天附件');continue;}
       if (pendingFiles.length < 5) pendingFiles.push(f);
       else sToast('一次最多发送 5 个附件');
     }
@@ -3997,19 +4166,11 @@
     return { extra, names, images, refs, files };
   }
 
-  /* 三个胶囊：把文案填进输入框并发送 */
-  document.querySelectorAll('#app .chips .chip').forEach(function (chip) {
-    chip.addEventListener('click', function () {
-      prompt.value = chip.textContent.replace(/^✦\s*/, '').trim();
-      send();
-    });
-  });
-
   /* 回开屏 / Esc 时取消进行中的流，避免卡死 */
   var back = document.getElementById('back');
   if (back) back.addEventListener('click', function () { if (ac) ac.abort(); });
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && ac) ac.abort();
+    if (e.key === 'Escape' && !e.isComposing && ac) ac.abort();
   });
 
   /* 左侧天气面板 */
@@ -4028,6 +4189,34 @@
     if (t.indexOf('cloudy') >= 0) return '多云';
     if (t.indexOf('sunny') >= 0 || t.indexOf('clear') >= 0) return '晴';
     return s;
+  }
+  function showRetry(parent,message,retry) {
+    parent.replaceChildren();
+    const button=recoveryButton(parent,message+' · 重试',async()=>{
+      button.disabled=true;
+      button.textContent='正在读取…';
+      try {await retry();} finally {
+        button.disabled=false;
+        button.textContent=message+' · 重试';
+      }
+    });
+    parent.setAttribute('aria-live','polite');
+  }
+  const panelVersions=new WeakMap();
+  async function readPanel(list,path,label,render,retry) {
+    const version=(panelVersions.get(list)||0)+1;
+    panelVersions.set(list,version);
+    list.setAttribute('aria-busy','true');
+    try {
+      const data=await accountRequest(path);
+      if (version!==panelVersions.get(list)) return;
+      if (!Array.isArray(data.items)) throw new Error();
+      render(data);
+    } catch (_) {
+      if (version===panelVersions.get(list)) showRetry(list,label+'读取失败',retry);
+    } finally {
+      if (version===panelVersions.get(list)) list.removeAttribute('aria-busy');
+    }
   }
   async function loadWeather(attempt) {
     attempt = attempt || 0;
@@ -4049,7 +4238,7 @@
         document.getElementById('wxDesc').textContent = '读取中…';
         setTimeout(function () { loadWeather(attempt + 1); }, 3000);
       } else {
-        document.getElementById('wxDesc').textContent = '天气暂不可用';
+        showRetry(document.getElementById('wxDesc'),'天气暂不可用',()=>loadWeather());
       }
     }
   }
@@ -4059,10 +4248,7 @@
   async function loadMemory() {
     var list = document.getElementById('memList');
     if (!list) return;
-    try {
-      var r = await fetch('/api/memory');
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      var d = await r.json();
+    return readPanel(list,'memory','记忆',d=>{
       var items = (d.items || []).slice(-6).reverse();
       list.innerHTML = '';
       if (!items.length) {
@@ -4086,12 +4272,7 @@
         row.appendChild(t); row.appendChild(dd);
         list.appendChild(row);
       });
-    } catch (err) {
-      list.innerHTML = '';
-      var e2 = document.createElement('div');
-      e2.className = 'mem-empty'; e2.textContent = '记忆暂不可用';
-      list.appendChild(e2);
-    }
+    },loadMemory);
   }
   loadMemory();
 
@@ -4105,7 +4286,7 @@
     var now = new Date();
     var t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     var diff = Math.round((d - t0) / 86400000);
-    if (diff < 0) return '已过期';
+    if (diff < 0 || (hasTime && new Date(s.replace(' ','T')) < now)) return '已过期';
     var txt = (d.getMonth() + 1) + '/' + d.getDate();
     if (hasTime) txt += ' ' + s.slice(11, 16);
     return txt;
@@ -4113,10 +4294,7 @@
   async function loadNews() {
     var list = document.getElementById('newsList');
     if (!list) return;
-    try {
-      var r = await fetch('/api/news');
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      var d = await r.json();
+    return readPanel(list,'news','资讯',d=>{
       var items = d.items || [];
       list.innerHTML = '';
       if (!items.length) {
@@ -4129,9 +4307,10 @@
         var el = document.createElement('div');
         el.className = 'news-item';
         el.textContent = it.title || '';
-        if (it.body && phone.matches) {
+        if (it.body) {
           el.tabIndex=0;el.setAttribute('role','button');
-          el.onclick=function(){el.classList.toggle('expanded');};
+          el.setAttribute('aria-expanded','false');
+          el.onclick=function(){el.setAttribute('aria-expanded',String(el.classList.toggle('expanded')));};
           el.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click();}};
           var detail=document.createElement('div');detail.className='n-body';detail.textContent=it.body;
           el.appendChild(detail);
@@ -4142,35 +4321,22 @@
         el.appendChild(t);
         list.appendChild(el);
       });
-    } catch (err) {
-      list.innerHTML = '';
-      var e2 = document.createElement('div');
-      e2.className = 'news-empty'; e2.textContent = '资讯暂不可用';
-      list.appendChild(e2);
-    }
+    },loadNews);
   }
   loadNews();
-  setInterval(loadNews, 120000);
+  function refreshNews() {
+    if (!document.hidden && !document.querySelector('#newsList .expanded')) loadNews();
+  }
+  setInterval(refreshNews,120000);
 
   async function loadTodos() {
     var list = document.getElementById('tdList');
     if (!list) return;
-    try {
-      var r = await fetch('/api/todos');
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      var d = await r.json();
+    return readPanel(list,'todos','待办',d=>{
 
       renderChart(d.items || []);
-      // 显示所有未完成待办；过期的不显示；无日期的排在最后
-      var today = todayStr();
-      var filtered = (d.items || []).filter(function (t) {
-        if (t.done) return false;
-        var due = String(t.due || '').slice(0, 10);
-        if (due && due < today) return false;
-        return true;
-      });
-      var items = filtered.slice().sort(function (a, b) {
-        if (!!a.done !== !!b.done) return a.done ? 1 : -1;
+      // 逾期仍需处理，按原截止时间排在前面。
+      var items = d.items.filter(t=>!t.done).sort(function (a, b) {
         return String(a.due || '9999').localeCompare(String(b.due || '9999'));
       });
       list.innerHTML = '';
@@ -4198,12 +4364,7 @@
         });
         list.appendChild(row);
       });
-    } catch (err) {
-      list.innerHTML = '';
-      var e2 = document.createElement('div');
-      e2.className = 'td-empty'; e2.textContent = '待办暂不可用';
-      list.appendChild(e2);
-    }
+    },loadTodos);
   }
   async function toggleTodo(id) {
     try {
@@ -4214,7 +4375,10 @@
       });
       if (!response.ok) throw new Error();
       await loadTodos();
-    } catch (err) { sToast('更新待办失败，请重试'); }
+    } catch (err) {
+      sToast('状态未确认，正在刷新待办');
+      await loadTodos();
+    }
   }
   /* 手动添加待办（可带具体时间） */
   var tdAddBtn = document.getElementById('tdAddBtn');
@@ -4225,10 +4389,13 @@
   if (tdAddBtn) tdAddBtn.addEventListener('click', function () {
     if (!tdForm) return;
     tdForm.classList.toggle('open');
+    tdAddBtn.setAttribute('aria-expanded',String(tdForm.classList.contains('open')));
     if (tdForm.classList.contains('open') && tdTitle) tdTitle.focus();
   });
   if (tdCancel) tdCancel.addEventListener('click', function () {
     if (tdForm) tdForm.classList.remove('open');
+    tdAddBtn.setAttribute('aria-expanded','false');
+    tdAddBtn.focus({preventScroll:true});
   });
   if (tdForm) tdForm.addEventListener('submit', function (e) {
     e.preventDefault();
@@ -4237,7 +4404,9 @@
     var due = tdDue ? tdDue.value : '';
     var submitTodo = tdForm.querySelector('[type=submit]');
     if (submitTodo.disabled) return;
-    submitTodo.disabled = true;
+    submitTodo.disabled = tdTitle.disabled = tdDue.disabled = tdCancel.disabled = tdAddBtn.disabled = true;
+    const submitLabel=submitTodo.textContent;
+    submitTodo.textContent='添加中…';
     fetch('/api/todos/add', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -4247,10 +4416,16 @@
         tdTitle.value = '';
         if (tdDue) tdDue.value = '';
         tdForm.classList.remove('open');
+        tdAddBtn.setAttribute('aria-expanded','false');
         loadTodos();
       } else sToast(d.error || '添加失败');
-    }).catch(function () { sToast('添加待办失败，请重试'); })
-      .finally(function () {submitTodo.disabled = false;});
+    }).catch(function () {
+      sToast('未收到确认，请核对待办列表');
+      loadTodos();
+    }).finally(function () {
+      submitTodo.textContent=submitLabel;
+      submitTodo.disabled = tdTitle.disabled = tdDue.disabled = tdCancel.disabled = tdAddBtn.disabled = false;
+    });
   });
   /* 待办完成统计：按截止日期分组，柱高=数量，内部亮色=完成比例 */
   function renderChart(items) {
@@ -4343,9 +4518,11 @@
       if (p && p.catch) p.catch(playbackError);
     }
   }
-  function mpLoadList() {
-    fetch('/api/music').then(function (r) { return r.json(); }).then(function (d) {
-      mpList = d.items || [];
+  function updatePlayer(items) {
+      const current=mpList[mpIndex]?.file;
+      mpList=items;
+      const index=mpList.findIndex(item=>item.file===current);
+      if (index>=0) {mpIndex=index;syncTrack();return;}
       if (!mpList.length) {
         document.getElementById('mpTitle').textContent = '未导入歌曲';
         document.getElementById('mpArtist').textContent = '点耳机打开音乐库';
@@ -4354,14 +4531,24 @@
         return;
       }
       mpLoad(0, false);
-    }).catch(function () {
-      document.getElementById('mpTitle').textContent='音乐加载失败';
-      document.getElementById('mpArtist').textContent='点耳机进入音乐库';syncTrack();
-    });
+  }
+  async function mpLoadList(render) {
+    try {
+      const data=await accountRequest('music');
+      if (!Array.isArray(data.items)) throw new Error();
+      updatePlayer(data.items);
+      render(data.items);
+    } catch (_) {
+      if (!mpList.length) {
+        document.getElementById('mpTitle').textContent='音乐加载失败';
+        document.getElementById('mpArtist').textContent='点耳机进入音乐库';
+        syncTrack();
+      }
+      showRetry(document.getElementById('musicList'),'音乐库读取失败',()=>mpLoadList(render));
+    }
   }
   (function () {
     if (!mpAudio) return;
-    window.__mpReload = mpLoadList;
     window.__mpPlayFile = function (file) {
       for (var i = 0; i < mpList.length; i++) {
         if (mpList[i].file === file) { mpIndex = i; mpLoad(i, true); return; }
@@ -4413,12 +4600,12 @@
       } catch (_) { sToast('收藏仅本次有效'); }
     });
     mpSetPlayingUI(false);
-    mpLoadList();
+    syncTrack();
   })();
 
   loadTodos();
   document.addEventListener('visibilitychange',function(){
-    if(!document.hidden && document.body.classList.contains('entered')) { loadTodos();loadNews(); }
+    if(!document.hidden && document.body.classList.contains('entered')) { loadTodos();refreshNews(); }
   });
 
   /* ---------------- Settings 页 ---------------- */
@@ -4450,24 +4637,41 @@
   const editedProfile = new Set();
   var profileTimer = null;
   var profilePatch = {};
-  function saveProfile(patch) {
-    for (var k in patch) {profilePatch[k] = patch[k];editedProfile.add(k);}
+  const profileRetry = document.getElementById('profileRetry');
+  let profileSaving = false;
+  async function flushProfile() {
     clearTimeout(profileTimer);
-    profileTimer = setTimeout(function () {
-      var body = JSON.stringify(profilePatch);
-      profilePatch = {};
-      fetch('/api/profile', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: body
-      }).then(r=>{
-        if (!r.ok) throw new Error();
-        sToast('资料已保存');
-      }).catch(()=>sToast('资料保存失败，请重试'));
-    }, 500);
+    if (profileSaving || !Object.keys(profilePatch).length) return;
+    profileSaving = true;
+    profileRetry.hidden = true;
+    const patch = profilePatch;
+    profilePatch = {};
+    try {
+      await accountRequest('profile', patch);
+      if (!Object.keys(profilePatch).length) sToast('资料已保存');
+    } catch (_) {
+      const hasNewEdits = Object.keys(profilePatch).length > 0;
+      profilePatch = {...patch, ...profilePatch};
+      if (!hasNewEdits) {
+        profileRetry.hidden = false;
+        sToast('资料未保存，请在基本信息中重试');
+      }
+    } finally {
+      profileSaving = false;
+      if (profileRetry.hidden && Object.keys(profilePatch).length) {
+        clearTimeout(profileTimer);
+        profileTimer = setTimeout(flushProfile, 500);
+      }
+    }
   }
-  window.xlAccount.then(async account=>{
-    if (!account) return;
+  profileRetry.onclick = flushProfile;
+  function saveProfile(patch) {
+    for (const k in patch) {profilePatch[k] = patch[k];editedProfile.add(k);}
+    clearTimeout(profileTimer);
+    profileTimer = setTimeout(flushProfile, 500);
+  }
+  async function readProfile() {
+    const status=document.getElementById('profileReadStatus');
     try {
       const r = await fetch('/api/profile');
       if (!r.ok) throw new Error();
@@ -4476,8 +4680,13 @@
         if (!editedProfile.has(inp.dataset.sk)) inp.value = p[inp.dataset.sk] || '';
       });
       if (!editedProfile.has('avatar')) applyAvatar(p.avatar);
-    } catch (_) {sToast('资料暂不可用');}
-  });
+      status.hidden=true;
+    } catch (_) {
+      status.hidden=false;
+      showRetry(status,'资料读取失败',readProfile);
+    }
+  }
+  window.xlAccount.then(account=>{if (account) readProfile();});
   if (sOrbEl && avatarInput) {
     sOrbEl.addEventListener('click', function () { avatarInput.click(); });
     avatarInput.addEventListener('change', function () {
@@ -4504,71 +4713,156 @@
       avatarInput.value = '';
     });
   }
-  function askConfirm(text) {
-    return new Promise(function (resolve) {
-      document.getElementById('sConfirmText').textContent = text;
-      sConfirmEl.classList.add('open');
+  function askConfirm(text, options = {}) {
+    if (sConfirmEl.classList.contains('open')) return Promise.resolve(false);
+    const origin = document.activeElement;
+    const input = document.getElementById('sConfirmInput');
+    const yes = document.getElementById('sConfirmYes');
+    const no = document.getElementById('sConfirmNo');
+    const editing = options.value !== undefined;
+    document.getElementById('sConfirmText').textContent = text;
+    input.hidden = !editing;
+    input.value = options.value || '';
+    yes.textContent = options.yes || (options.notice ? '知道了' : '确认');
+    no.hidden = !!options.notice;
+    input.oninput = () => { yes.disabled = editing && !input.value.trim(); };
+    input.oninput();
+    sConfirmEl.classList.toggle('editing',editing || !!options.notice);
+    sConfirmEl.classList.add('open');
+    return new Promise(resolve=>{
       function done(ok) {
+        const result = ok && editing ? input.value.trim() : ok;
+        document.removeEventListener('keydown',onKey,true);
         sConfirmEl.classList.remove('open');
-        document.getElementById('sConfirmYes').onclick = null;
-        document.getElementById('sConfirmNo').onclick = null;
-        sConfirmEl.onclick = null;
-        resolve(ok);
+        yes.onclick = no.onclick = sConfirmEl.onclick = input.oninput = null;
+        input.value = '';
+        origin?.focus({preventScroll:true});
+        resolve(result);
       }
-      document.getElementById('sConfirmYes').onclick = function () { done(true); };
-      document.getElementById('sConfirmNo').onclick = function () { done(false); };
-      sConfirmEl.onclick = function (e) { if (e.target === sConfirmEl) done(false); };
+      function onKey(e) {
+        if (e.isComposing || e.keyCode===229) return;
+        if (e.key==='Escape') {e.preventDefault();e.stopImmediatePropagation();done(false);}
+        else if (e.key==='Enter' && e.target===input) {e.preventDefault();yes.click();}
+        else if (e.key==='Tab') {
+          e.preventDefault();
+          const stops=[input,no,yes].filter(el=>!el.hidden && !el.disabled);
+          const index=stops.indexOf(document.activeElement);
+          stops[(index+(e.shiftKey?-1:1)+stops.length)%stops.length].focus();
+        }
+      }
+      document.addEventListener('keydown',onKey,true);
+      yes.onclick=()=>done(true);
+      no.onclick=()=>done(false);
+      sConfirmEl.onclick=e=>{if(e.target===sConfirmEl) done(false);};
+      (editing ? input : no.hidden ? yes : no).focus({preventScroll:true});
     });
   }
+  window.xlConfirm = askConfirm;
 
   function initSettingsControls() {
     settingsEl.querySelectorAll('input[data-sk]').forEach(inp=>{
       inp.addEventListener('input',()=>saveProfile({[inp.dataset.sk]:inp.value}));
     });
-    // 偏好 chips
-    var chips = settingsEl.querySelectorAll('#sChips button');
-    var pref = sState.pref || '简洁高效';
-    var custom = settingsEl.querySelector('[data-pref="自定义"]');
+    function selectSetting(buttons, selected) {
+      buttons.forEach(button=>{
+        const active=button===selected;
+        button.classList.toggle('on',active);
+        button.setAttribute('aria-pressed',String(active));
+      });
+    }
+    function persist(patch) {
+      const previous=sState;
+      sState={...sState,...patch};
+      if (saveSettings()) return true;
+      sState=previous;
+      return false;
+    }
+    const chips=[...settingsEl.querySelectorAll('#sChips button')];
+    const custom=chips.find(button=>button.dataset.pref==='自定义');
     if (sState.customPref) custom.textContent=sState.customPref;
-    Array.prototype.forEach.call(chips, function (c) {
-      c.classList.toggle('on', c.getAttribute('data-pref') === pref);
-      c.addEventListener('click', function () {
-        if (c===custom) {
-          var text=window.prompt('输入自定义偏好（保存在此设备）',sState.customPref || '');
-          if (!text || !text.trim()) return;
-          c.textContent=sState.customPref=text.trim().slice(0,40);
+    selectSetting(chips,chips.find(c=>c.dataset.pref===sState.pref)||chips[0]);
+    chips.forEach(c=>c.onclick=async()=>{
+      const patch={pref:c.dataset.pref};
+      if (c===custom) {
+        patch.customPref=await askConfirm('自定义陪伴偏好（最多 40 字）',{value:sState.customPref||'',yes:'保存'});
+        if (!patch.customPref) return;
+      }
+      if (!persist(patch)) return;
+      if (c===custom) c.textContent=patch.customPref;
+      selectSetting(chips,c);
+      sToast('已记录本机偏好');
+    });
+    const styles=[...settingsEl.querySelectorAll('#sStyles button')];
+    selectSetting(styles,styles.find(b=>b.dataset.style===sState.style)||styles[0]);
+    styles.forEach(b=>b.onclick=()=>{
+      if (!persist({style:b.dataset.style})) return;
+      selectSetting(styles,b);
+      sToast('已记录本机风格偏好');
+    });
+    document.getElementById('usePreferences').onclick=async()=>{
+      if (switchingDay || uploading) return sToast('请等当前操作完成');
+      if (prompt.disabled) {
+        await loadDay(todayStr());
+        if (prompt.disabled) return;
+      }
+      const pref=chips.find(c=>c.classList.contains('on')).textContent;
+      const style=styles.find(c=>c.classList.contains('on')).dataset.style;
+      const line='这次聊天，我希望你用「'+style+'」的语气，陪伴方式偏向「'+pref+'」。';
+      navChat.click();
+      if (!prompt.value.split('\n').includes(line)) setDraft(line+'\n'+prompt.value);
+      prompt.focus({preventScroll:true});
+      prompt.setSelectionRange(prompt.value.length,prompt.value.length);
+    };
+    settingsEl.querySelectorAll('[data-nk]').forEach(btn=>{
+      const key='notify_'+btn.dataset.nk;
+      const val=btn.querySelector('.val');
+      function draw() {
+        val.textContent=sState[key]||'开启';
+        btn.setAttribute('aria-pressed',String(val.textContent==='开启'));
+      }
+      draw();
+      btn.onclick=()=>{
+        if (!persist({[key]:val.textContent==='开启'?'关闭':'开启'})) return;
+        draw();
+        sToast('已保存页面提醒设置');
+      };
+    });
+    // 先读取账号配置再允许编辑，切换页面时保留未保存的表单。
+    function bindConfig(path,fields,save,test,status,draw) {
+      let dirty=false, pending=false;
+      status.setAttribute('role','status');
+      function lock(value) {
+        pending=value;
+        for (const el of [...fields,save,test]) el.disabled=value;
+      }
+      fields.forEach(field=>field.addEventListener('input',()=>{
+        dirty=true;
+        status.textContent='尚未保存，请保存后再测试';
+        test.disabled=true;
+      }));
+      async function load() {
+        if (dirty || pending) return;
+        lock(true);
+        status.textContent='正在读取…';
+        try {
+          const data=await accountRequest(path);
+          draw(data);
+          lock(false);
+        } catch (_) {
+          pending=false;
+          showRetry(status,'配置读取失败',load);
         }
-        pref = c.getAttribute('data-pref');
-        Array.prototype.forEach.call(chips, function (x) { x.classList.toggle('on', x === c); });
-        sState.pref = pref;
-        if (saveSettings()) sToast('已记录本机偏好');
-      });
-    });
-    // 对话风格
-    var styles = settingsEl.querySelectorAll('#sStyles button');
-    var style = sState.style || '温柔知性';
-    Array.prototype.forEach.call(styles, function (b) {
-      b.classList.toggle('on', b.getAttribute('data-style') === style);
-      b.addEventListener('click', function () {
-        style = b.getAttribute('data-style');
-        Array.prototype.forEach.call(styles, function (x) { x.classList.toggle('on', x === b); });
-        sState.style = style;
-        if (saveSettings()) sToast('已记录本机风格偏好');
-      });
-    });
-    // 通知下拉
-    Array.prototype.forEach.call(settingsEl.querySelectorAll('[data-nk]'), function (btn) {
-      var k = btn.getAttribute('data-nk');
-      var valEl = btn.querySelector('.val');
-      var val = sState['notify_' + k] || '开启';
-      valEl.textContent = val;
-      btn.addEventListener('click', function () {
-        val = val === '开启' ? '关闭' : '开启';
-        valEl.textContent = val;
-        sState['notify_' + k] = val;
-        if (saveSettings()) sToast('已保存页面提醒设置');
-      });
-    });
+      }
+      return {
+        load,lock,
+        finish(ok) {
+          if (ok) dirty=false;
+          lock(false);
+          test.disabled=dirty;
+        }
+      };
+    }
+
     /* 邮箱推送设置（存后端，可视化配置） */
     var eTo = document.getElementById('sEmailTo');
     var eFrom = document.getElementById('sEmailFrom');
@@ -4579,9 +4873,7 @@
     var eSave = document.getElementById('sEmailSave');
     var eTest = document.getElementById('sEmailTest');
     function setEmailStatus(t) { if (eStatus) eStatus.textContent = t || ''; }
-    function loadEmailSettings() {
-      fetch('/api/email-settings').then(function (r) { return r.json(); }).then(function (d) {
-        if (!d) return;
+    const eConfig=bindConfig('email-settings',[eTo,eFrom,eHost,ePort,eCode],eSave,eTest,eStatus,d=>{
         if (eTo) eTo.value = d.receiver || '';
         if (eFrom) eFrom.value = d.sender || '';
         if (eHost) eHost.value = d.host || 'smtp.qq.com';
@@ -4591,12 +4883,11 @@
           eCode.placeholder = d.hasCode ? '已保存，留空表示不修改' : 'QQ 邮箱授权码';
         }
         setEmailStatus(d.configured ? '已配置' : '未完成配置');
-      }).catch(function () {});
-    }
-    loadEmailSettings();
-    window.__reloadEmailSettings = loadEmailSettings;
+    });
+    eConfig.load();
+    window.__reloadEmailSettings = eConfig.load;
     if (eSave) eSave.addEventListener('click', function () {
-      eSave.disabled = true;
+      eConfig.lock(true);
       setEmailStatus('保存中…');
       fetch('/api/email-settings', {
         method: 'POST',
@@ -4609,7 +4900,7 @@
           code: eCode ? eCode.value.trim() : ''
         })
       }).then(function (r) { return r.json(); }).then(function (d) {
-        eSave.disabled = false;
+        eConfig.finish(d && d.ok);
         if (d && d.ok) {
           setEmailStatus('已保存');
           if (eCode) eCode.value = '';
@@ -4617,18 +4908,18 @@
           setEmailStatus((d && d.error) || '保存失败');
         }
       }).catch(function () {
-        eSave.disabled = false;
+        eConfig.finish(false);
         setEmailStatus('保存失败');
       });
     });
     if (eTest) eTest.addEventListener('click', function () {
-      eTest.disabled = true;
+      eConfig.lock(true);
       setEmailStatus('发送中…');
       fetch('/api/email-test', { method: 'POST' }).then(function (r) { return r.json(); }).then(function (d) {
-        eTest.disabled = false;
+        eConfig.finish(false);
         setEmailStatus((d && d.message) || '发送结束');
       }).catch(function () {
-        eTest.disabled = false;
+        eConfig.finish(false);
         setEmailStatus('发送失败');
       });
     });
@@ -4640,9 +4931,7 @@
     var aSave = document.getElementById('sApiSave');
     var aTest = document.getElementById('sApiTest');
     function setApiStatus(t) { if (aStatus) aStatus.textContent = t || ''; }
-    function loadApiSettings() {
-      fetch('/api/api-settings').then(function (r) { return r.json(); }).then(function (d) {
-        if (!d) return;
+    const aConfig=bindConfig('api-settings',[aBase,aModel,aKey],aSave,aTest,aStatus,d=>{
         if (aBase) aBase.value = d.base || '';
         if (aModel) aModel.value = d.model || '';
         if (aKey) {
@@ -4653,10 +4942,9 @@
         else if (d.granted && d.hasKey) setApiStatus('使用邀请码共享 API');
         else if (d.granted) setApiStatus('已获邀请，但服务器未配置共享 Key，请填写自己的 Key');
         else setApiStatus('未配置 Key：填写自己的 API Key 后才能对话');
-      }).catch(function () {});
-    }
-    loadApiSettings();
-    window.__reloadApiSettings = loadApiSettings;
+    });
+    aConfig.load();
+    window.__reloadApiSettings = aConfig.load;
 
     /* 账号安全 */
     var pwOld = document.getElementById('sPwOld');
@@ -4680,6 +4968,7 @@
       }).then(function (x) {
         pwSave.disabled = false;
         if (x.ok) {
+          window.dispatchEvent(new Event('xl-logout'));
           setPwStatus('已修改，请用新密码重新登录');
           setTimeout(function () { location.reload(); }, 1200);
         } else {
@@ -4690,10 +4979,18 @@
         setPwStatus('修改失败');
       });
     });
-    if (logoutAllBtn) logoutAllBtn.addEventListener('click', function () {
-      fetch('/api/logout-all', { method: 'POST' }).then(function () {
+    if (logoutAllBtn) logoutAllBtn.addEventListener('click', async function () {
+      if (!await askConfirm('退出所有设备？本标签页的聊天草稿会一起清除。',{yes:'全部退出'})) return;
+      logoutAllBtn.disabled=true;
+      try {
+        const response=await fetch('/api/logout-all',{method:'POST'});
+        if (!response.ok) throw new Error();
+        window.dispatchEvent(new Event('xl-logout'));
         location.reload();
-      }).catch(function () { location.reload(); });
+      } catch (_) {
+        setPwStatus('退出失败，请检查网络后重试');
+        logoutAllBtn.disabled=false;
+      }
     });
 
     /* 音乐库：导入 / 播放 / 删除 */
@@ -4744,7 +5041,6 @@
             }).then(function (r) {
               if (!r.ok) throw new Error();
               loadMusicLibrary();
-              if (window.__mpReload) window.__mpReload();
             }).catch(function () {sToast('删除失败');});
           });
         });
@@ -4754,35 +5050,30 @@
         musicListEl.appendChild(row);
       });
     }
-    function loadMusicLibrary() {
-      fetch('/api/music').then(function (r) { return r.json(); }).then(function (d) {
-        renderMusic((d && d.items) || []);
-      }).catch(function () {});
-    }
+    function loadMusicLibrary() {return mpLoadList(renderMusic);}
     loadMusicLibrary();
-    if (musicInput) musicInput.addEventListener('change', function () {
+    if (musicInput) musicInput.addEventListener('change', async function () {
       var files = Array.prototype.slice.call(musicInput.files || []);
       if (!files.length) return;
-      setMusicStatus('导入中…');
-      var chain = Promise.resolve();
-      files.forEach(function (f) {
-        chain = chain.then(function () {
-          return fetch('/api/music/upload?name=' + encodeURIComponent(f.name), { method: 'POST', body: f })
-            .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); });
-        });
-      });
-      chain.then(function () {
-        musicInput.value = '';
-        setMusicStatus('导入完成');
-        loadMusicLibrary();
-        if (window.__mpReload) window.__mpReload();
-      }).catch(function () {
-        musicInput.value = '';
-        setMusicStatus('导入失败');
-      });
+      musicInput.disabled=true;
+      let imported=0;
+      try {
+        for (const [index,file] of files.entries()) {
+          setMusicStatus('导入中 '+(index+1)+' / '+files.length);
+          try {
+            const r=await fetch('/api/music/upload?name='+encodeURIComponent(file.name),{method:'POST',body:file});
+            if (r.ok) imported++;
+          } catch (_) {}
+        }
+      } finally {
+        musicInput.value='';
+        musicInput.disabled=false;
+        setMusicStatus(imported===files.length?'导入完成':'已导入 '+imported+' 首，'+(files.length-imported)+' 首未确认，请核对列表');
+        await loadMusicLibrary();
+      }
     });
     if (aSave) aSave.addEventListener('click', function () {
-      aSave.disabled = true;
+      aConfig.lock(true);
       setApiStatus('保存中…');
       fetch('/api/api-settings', {
         method: 'POST',
@@ -4793,7 +5084,7 @@
           key: aKey ? aKey.value.trim() : ''
         })
       }).then(function (r) { return r.json(); }).then(function (d) {
-        aSave.disabled = false;
+        aConfig.finish(d && d.ok);
         if (d && d.ok) {
           var label = d.ownKey ? '使用你自己的 API Key' : (d.granted && d.hasKey ? '使用邀请码共享 API' : '未配置 Key');
           setApiStatus('已保存，当前模型：' + (d.model || '') + '（' + label + '）');
@@ -4805,18 +5096,18 @@
           setApiStatus((d && d.error) || '保存失败');
         }
       }).catch(function () {
-        aSave.disabled = false;
+        aConfig.finish(false);
         setApiStatus('保存失败');
       });
     });
     if (aTest) aTest.addEventListener('click', function () {
-      aTest.disabled = true;
+      aConfig.lock(true);
       setApiStatus('测试中…');
       fetch('/api/api-test', { method: 'POST' }).then(function (r) { return r.json(); }).then(function (d) {
-        aTest.disabled = false;
+        aConfig.finish(false);
         setApiStatus((d && (d.message || d.error)) || '测试结束');
       }).catch(function () {
-        aTest.disabled = false;
+        aConfig.finish(false);
         setApiStatus('测试失败');
       });
     });
@@ -4845,8 +5136,7 @@
     });
     var recordsBtn = document.getElementById('sRecords');
     if (recordsBtn) recordsBtn.addEventListener('click', function () {
-      if (!phone.matches) closeSettings();
-      if (typeof openCalendar === 'function') openCalendar();
+      openCalendar();
     });
   }
 
@@ -4867,12 +5157,8 @@
     fetchChannels();
     app.classList.add('settings-open');
     settingsMenu(false);
-    settingsEl.classList.remove('show');
-    void settingsEl.offsetWidth;
-    requestAnimationFrame(function () {
-      requestAnimationFrame(function () { settingsEl.classList.add('show'); });
-    });
-    setTimeout(function () { settingsEl.classList.add('show'); }, 120);
+    settingsEl.scrollTop = 0;
+    settingsEl.classList.add('show');
     settingsEl.setAttribute('aria-hidden', 'false');
     app.classList.remove('personal-open');
     if (personalEl) {
@@ -4884,6 +5170,7 @@
     if (navSettings) navSettings.classList.add('on');
   }
   function closeSettings() {
+    if (app.classList.contains('settings-open') && profileRetry.hidden) flushProfile();
     app.classList.remove('settings-open');
     app.removeAttribute('data-detail');
     settingsEl.classList.remove('show');
@@ -4926,7 +5213,10 @@
       settingsEl.classList.remove('config-open');
       settingsEl.classList.remove('appearance-open');
       var target = document.getElementById(b.getAttribute('data-target'));
-      if (target && !phone.matches) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (target && !phone.matches) target.scrollIntoView({
+        behavior: document.documentElement.classList.contains('no-anim') ||
+          matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start'
+      });
     });
   });
 
@@ -4950,26 +5240,9 @@
   var personalEl = document.getElementById('personal');
   var navChat = document.getElementById('navChat');
   var navPersonal = document.getElementById('navPersonal');
-  var numTargets = {};
-
-  function setNum(id, v) {
-    var el = document.getElementById(id);
-    if (el) { numTargets[id] = v; el.textContent = '0'; }
-  }
-  function countTo(el, target) {
-    if (!el) return;
-    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      el.textContent = target; return;
-    }
-    var t0 = performance.now();
-    function step(t) {
-      var p = Math.max(0, Math.min(1, (t - t0) / 900));
-      var e = 1 - Math.pow(1 - p, 3);
-      el.textContent = Math.round(target * e);
-      if (p < 1) requestAnimationFrame(step);
-      else el.textContent = target;
-    }
-    requestAnimationFrame(step);
+  var personalData = null, personalRequest = 0;
+  function setNum(id, value) {
+    document.getElementById(id).textContent = value;
   }
   function buildPath(vals, w, h) {
     if (!vals.length) return '';
@@ -4993,7 +5266,7 @@
     var todos = d.todos || {};
     var chat = d.chat || {};
     var meter = document.getElementById('profMeter');
-    if (meter && !undData) meter.style.width = Math.min(96, 30 + (mem.count || 0) * 6) + '%';
+    if (meter && !undData) meter.style.width = '0%';
     setNum('cMemory', mem.count || 0);
     setNum('cInterests', inter.count || 0);
     setNum('cDoing', todos.doing || 0);
@@ -5002,34 +5275,29 @@
     setNum('cMsgs', chat.messages || 0);
     setNum('cSessions', chat.sessions || 0);
     var ak0 = document.getElementById('aiKnown');
-    if (ak0 && !undData) ak0.textContent = mem.count || 0;
+    if (ak0 && !undData) ak0.textContent = '—';
     var gb = document.getElementById('goalBar');
     var total = (todos.doing || 0) + (todos.done || 0);
     if (gb) gb.style.width = (total ? Math.round((todos.done || 0) / total * 100) : 0) + '%';
 
-    var tags = (inter.tags && inter.tags.length) ? inter.tags : ['AI', '音乐', '学习', '生活'];
+    var tags = (inter.tags && inter.tags.length) ? inter.tags : [];
     var box = document.getElementById('prefTags');
     if (box) {
-      box.innerHTML = '';
+      box.textContent = tags.length ? '' : '还没有偏好标签';
       tags.forEach(function (t) { var s = document.createElement('span'); s.textContent = t; box.appendChild(s); });
     }
     var mood = document.getElementById('moodList');
     if (mood) {
       mood.innerHTML = '';
-      var items = (d.mood && d.mood.length) ? d.mood : ['今天想记录点什么？', '生活还在继续。'];
+      var items = (d.mood && d.mood.length) ? d.mood : ['还没有记忆摘录'];
       items.forEach(function (t) { var el = document.createElement('div'); el.textContent = t; mood.appendChild(el); });
     }
     var vals = (d.growth && d.growth.values) || [];
     var labels = (d.growth && d.growth.labels) || [];
     var line = document.getElementById('growthLine');
     if (line) {
-      line.setAttribute('d', buildPath(vals, 600, 110));
-      try {
-        var len = line.getTotalLength();
-        line.style.strokeDasharray = len;
-        line.style.strokeDashoffset = len;
-        line.style.transition = 'stroke-dashoffset 1.2s ease';
-      } catch (e) {}
+      var path = buildPath(vals, 600, 110);
+      if (path !== line.getAttribute('d')) line.setAttribute('d', path);
     }
     var months = document.getElementById('growthMonths');
     if (months) {
@@ -5037,36 +5305,26 @@
       labels.forEach(function (l) { var s = document.createElement('span'); s.textContent = l; months.appendChild(s); });
     }
   }
+  const personalRetry = document.getElementById('personalRetry');
+  personalRetry.onclick = loadPersonal;
   async function loadPersonal() {
-    // 先让卡片入场，数据到了再填；避免接口慢时整页看起来是空的
-    if (personalEl) personalEl.classList.add('show');
+    const version = ++personalRequest;
+    personalEl.classList.add('show');
+    personalEl.setAttribute('aria-busy','true');
+    personalRetry.hidden = true;
     try {
-      var r = await fetch('/api/personal');
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      fillPersonal(await r.json());
-    } catch (e) {
-      fillPersonal({});
+      const data = await accountRequest('personal');
+      if (version !== personalRequest) return;
+      fillPersonal(data);
+      personalData = data;
+    } catch (_) {
+      if (version === personalRequest) {
+        personalRetry.textContent = personalData ? '更新失败，已保留上次内容 · 重试' : '个人空间加载失败 · 重试';
+        personalRetry.hidden = false;
+      }
+    } finally {
+      if (version === personalRequest) personalEl.removeAttribute('aria-busy');
     }
-    var revealed = false;
-    function reveal() {
-      if (revealed) return;
-      revealed = true;
-      if (personalEl) personalEl.classList.add('show');
-      Object.keys(numTargets).forEach(function (id) {
-        countTo(document.getElementById(id), numTargets[id]);
-      });
-      var line = document.getElementById('growthLine');
-      if (line) requestAnimationFrame(function () { line.style.strokeDashoffset = 0; });
-    }
-    requestAnimationFrame(reveal);
-    setTimeout(reveal, 250);
-    // 兜底：动画被中断时数字也要落在正确值上
-    setTimeout(function () {
-      Object.keys(numTargets).forEach(function (id) {
-        var el = document.getElementById(id);
-        if (el) el.textContent = numTargets[id];
-      });
-    }, 1300);
   }
 
   /* ---- 小璃对用户的了解程度（9 维度）---- */
@@ -5127,7 +5385,7 @@
     undData = d;
     var meter = document.getElementById('profMeter');
     if (meter && d.overall != null) {
-      meter.style.width = Math.max(4, Math.min(96, d.overall)) + '%';
+      meter.style.width = Math.max(0, Math.min(100, d.overall)) + '%';
     }
     var hint = document.getElementById('profHint');
     if (hint) {
@@ -5146,7 +5404,11 @@
     if (nEl) nEl.textContent = (d.stats && d.stats.recent_memories != null) ? d.stats.recent_memories : 0;
     renderUndList(d);
   }
+  var understandingPending = null, understandingTimer;
   function loadUnderstanding(tries) {
+    if (understandingPending === profileVersion) return;
+    clearTimeout(understandingTimer);
+    understandingPending = profileVersion;
     const version=profileVersion;
     tries = tries || 0;
     fetch('/api/understanding').then(function (r) { if (!r.ok) throw new Error(); return r.json(); }).then(function (d) {
@@ -5154,11 +5416,14 @@
       if (!d.dimensions) document.getElementById('undList').textContent = '暂时没有画像记录';
       if (d && d.dimensions) applyUnderstanding(d);
       if (d && d.analyzing && tries < 15) {
-        setTimeout(function () { loadUnderstanding(tries + 1); }, 3000);
+        understandingTimer = setTimeout(function () { loadUnderstanding(tries + 1); }, 3000);
       }
     }).catch(function () {
-      if (!undData) document.getElementById('undList').textContent = '暂时无法加载，请稍后重试';
-      if (tries < 2) setTimeout(function () { loadUnderstanding(tries + 1); }, 3000);
+      if (version !== profileVersion) return;
+      if (!undData) showRetry(document.getElementById('undList'),'画像读取失败',()=>loadUnderstanding(0));
+      if (tries < 2) understandingTimer = setTimeout(function () { loadUnderstanding(tries + 1); }, 3000);
+    }).finally(function () {
+      if (understandingPending === version) understandingPending = null;
     });
   }
 
@@ -5228,30 +5493,63 @@
     var ins = document.getElementById('emoInsight');
     if (ins) ins.textContent = e.insight || '';
   }
+  var emotionPending = null, emotionTimer;
   function loadEmotion(tries) {
+    if (emotionPending === 0) return;
+    clearTimeout(emotionTimer);
+    emotionPending = 0;
     tries = tries || 0;
     fetch('/api/emotion').then(function (r) { if (!r.ok) throw new Error(); return r.json(); }).then(function (d) {
       if (!d.days || !d.days.length) document.getElementById('emoList').textContent = '暂时没有情绪记录';
       if (d && d.days) applyEmotion(d);
       if (d && d.analyzing && tries < 15) {
-        setTimeout(function () { loadEmotion(tries + 1); }, 3000);
+        emotionTimer = setTimeout(function () { loadEmotion(tries + 1); }, 3000);
       }
     }).catch(function () {
-      if (!emoData) document.getElementById('emoList').textContent = '暂时无法加载，请稍后重试';
-      if (tries < 2) setTimeout(function () { loadEmotion(tries + 1); }, 3000);
+      if (!emoData) showRetry(document.getElementById('emoList'),'情绪记录读取失败',()=>loadEmotion(0));
+      if (tries < 2) emotionTimer = setTimeout(function () { loadEmotion(tries + 1); }, 3000);
+    }).finally(function () {
+      if (emotionPending === 0) emotionPending = null;
     });
   }
+  // 四个详情弹窗共享键盘导航。切换弹窗内的视图时保留最初的入口。
+  const dialogTriggers = new WeakMap();
+  function showDialog(modal) {
+    if (!modal.classList.contains('open')) dialogTriggers.set(modal,document.activeElement);
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden','false');
+    modal.firstElementChild.scrollTop = 0;
+    modal.querySelector('.cal-close,.und-close').focus({preventScroll:true});
+  }
+  function hideDialog(modal) {
+    if (!modal.classList.contains('open')) return;
+    modal.classList.remove('open');
+    dialogTriggers.get(modal)?.focus({preventScroll:true});
+    dialogTriggers.delete(modal);
+    modal.setAttribute('aria-hidden','true');
+  }
+  document.addEventListener('keydown',event=>{
+    if (event.key !== 'Tab' || sConfirmEl.classList.contains('open')) return;
+    const modal = app.querySelector('.und-modal.open,.cal-modal.open');
+    if (!modal) return;
+    const controls = [...modal.querySelectorAll('button,input,textarea,select,summary,a[href],[tabindex="0"]')]
+      .filter(el=>!el.disabled && el.getClientRects().length);
+    const first = controls[0], last = controls[controls.length-1];
+    if (!first) return;
+    if (!controls.includes(document.activeElement) || document.activeElement === (event.shiftKey ? first : last)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  });
   var emoModal = document.getElementById('emoModal');
   function openEmoModal() {
     if (!emoModal) return;
-    emoModal.classList.add('open');
-    emoModal.setAttribute('aria-hidden', 'false');
+    showDialog(emoModal);
     loadEmotion(0);
   }
   function closeEmoModal() {
     if (!emoModal) return;
-    emoModal.classList.remove('open');
-    emoModal.setAttribute('aria-hidden', 'true');
+    hideDialog(emoModal);
   }
   var pEmotion = document.getElementById('pEmotion');
   if (pEmotion) pEmotion.addEventListener('click', openEmoModal);
@@ -5267,15 +5565,13 @@
   var undModal = document.getElementById('undModal');
   function openUndModal() {
     if (!undModal) return;
-    undModal.classList.add('open');
-    undModal.setAttribute('aria-hidden', 'false');
+    showDialog(undModal);
     if (undData) renderUndList(undData);
     loadUnderstanding(0);
   }
   function closeUndModal() {
     if (!undModal) return;
-    undModal.classList.remove('open');
-    undModal.setAttribute('aria-hidden', 'true');
+    hideDialog(undModal);
   }
   var pProfile = document.getElementById('pProfile');
   if (pProfile) pProfile.addEventListener('click', openUndModal);
@@ -5296,7 +5592,6 @@
     personalEl.classList.remove('show');
     if (navChat) navChat.classList.remove('on');
     if (navPersonal) navPersonal.classList.add('on');
-    numTargets = {};
     loadPersonal();
     loadUnderstanding(0);
     loadEmotion(0);
@@ -5309,11 +5604,18 @@
     if (navChat) navChat.classList.add('on');
     if (navPersonal) navPersonal.classList.remove('on');
   }
+  document.querySelectorAll('.app .nav .center a').forEach(function (link) {
+    link.setAttribute('href', '#' + link.id.slice(3).toLowerCase());
+  });
   function moveNavUnderline() {
     var box = document.querySelector('.app .nav .center');
     var ind = document.getElementById('navInd');
     if (!box || !ind) return;
     var on = box.querySelector('a.on');
+    box.querySelectorAll('a').forEach(function (link) {
+      if (link === on) link.setAttribute('aria-current','page');
+      else link.removeAttribute('aria-current');
+    });
     if (!on) { ind.classList.remove('on'); return; }
     ind.classList.add('on');
     ind.style.left = on.offsetLeft + 'px';
@@ -5340,6 +5642,7 @@
     closePersonal();
     app.classList.remove('today-open');
     if (navChat) navChat.classList.add('on');
+    scrollThread();
     moveNavUnderline();
   });
   if (navPersonal) navPersonal.addEventListener('click', function (e) {
@@ -5400,7 +5703,6 @@
       app.classList.remove('today-open');
       if (page==='settings' && app.classList.contains('settings-open') && settingsEl.dataset.section) settingsMenu(true);
       pages[page].click();
-      if (page==='chat') {followReply=true;scrollThread();}
     }
     syncMobileNav();
   }
@@ -5412,7 +5714,7 @@
   document.addEventListener('visibilitychange',()=>{if(!document.hidden) syncMobileNav();});
   new MutationObserver(syncMobileNav).observe(app,{attributes:true,attributeFilter:['class']});
   document.addEventListener('keydown',e=>{
-    if (e.key!=='Escape' || !document.body.classList.contains('entered')) return;
+    if (e.isComposing || e.keyCode===229 || e.key!=='Escape' || !document.body.classList.contains('entered')) return;
     if (e.target.closest('.ws-modal.open')) return;
     if (sConfirmEl.classList.contains('open')) {e.stopImmediatePropagation();byId('sConfirmNo').click();return;}
     const close=app.querySelector('.open :is(.ws-close,.und-close,.cal-close,#sConfirmNo)');
@@ -5463,7 +5765,9 @@
     try {
       const data=await accountRequest('notification-settings');
       if(!pendingSettings && version===channelVersion) drawChannels(data);
-    } catch(_){channelNote.textContent='读取失败，请重新打开设置';}
+    } catch(_) {
+      if (!pendingSettings && version===channelVersion) showRetry(channelNote,'通知设置读取失败',fetchChannels);
+    }
   }
   channelForm.onchange=()=>{pendingSettings=true;channelNote.textContent='尚未保存，修改将同步至整个账号。';};
   byId('saveChannels').onclick=async function(){
@@ -5488,6 +5792,7 @@
       if(previousNotice!=null && d.latest>previousNotice && d.unread && document.body.classList.contains('entered'))
         sToast('有新通知，请到通知中心查看');
       previousNotice=d.latest;
+      byId('navNotices').textContent='通知'+(d.unread?' · '+d.unread:'');
       if(d.confirmed) byId('noticeLink').textContent='通知中心'+(d.unread?' · '+d.unread:'');
     } catch(_){} finally{checking=false;}
   }
@@ -5498,32 +5803,31 @@
 
   // 复用原来的玻璃弹窗，正文一律以纯文本显示。
   const detailModal=byId('memoryModal'), detailList=detailModal.querySelector('.und-list');
-  let detailVersion=0,returnFocus;
+  let detailVersion=0;
   function closeDetails(){
     detailVersion++;
-    detailModal.classList.remove('open');
-    detailModal.setAttribute('aria-hidden','true');
+    hideDialog(detailModal);
     detailList.replaceChildren();
-    returnFocus?.focus({preventScroll:true});
   }
   detailModal.querySelector('.und-close').onclick=closeDetails;
   detailModal.onclick=e=>{if(e.target===detailModal) closeDetails();};
   async function showDetails(title,path,render){
     const version=++detailVersion;
-    if(!detailModal.classList.contains('open')) returnFocus=document.activeElement;
     detailModal.querySelector('b').textContent=title;
     detailModal.setAttribute('aria-label',title);
-    detailModal.setAttribute('aria-hidden','false');
-    detailModal.classList.add('open');
-    detailModal.querySelector('.und-panel').scrollTop=0;
-    detailModal.querySelector('.und-close').focus({preventScroll:true});
+    showDialog(detailModal);
     detailList.textContent='正在加载…';
     try {
-      const data=await accountRequest(path);
+      const data=path==='personal' && personalData ? personalData : await accountRequest(path);
       if(version!==detailVersion) return;
       detailList.replaceChildren();
       render(data);
-    }catch(_){if(version===detailVersion) detailList.textContent='读取失败，请重新打开';}
+    } catch (_) {
+      if (version !== detailVersion) return;
+      detailList.replaceChildren();
+      detailNode(detailList,'und-miss','暂时无法加载');
+      detailAction(detailNode(detailList,'s-actions'),'重试',()=>showDetails(title,path,render));
+    }
   }
   function detailNode(parent,cls,text='',tag='div'){
     const el=document.createElement(tag);
@@ -5624,7 +5928,7 @@
       });
       detailAction(bar,'提醒设置',()=>{
         closeDetails();
-        if(phone.matches) goMobile('settings'); else openSettings();
+        if(phone.matches) goMobile('settings'); else navSettings.click();
         settingsEl.querySelector('[data-target="s-notify"]').click();
       });
       const log=detailNode(detailList,'','', 'details');
@@ -5647,7 +5951,7 @@
     });
   }
   byId('openNotices').onclick=openNotices;
-  byId('noticeLink').onclick=openNotices;
+  byId('navNotices').onclick=byId('noticeLink').onclick=openNotices;
 
   function openTasks(filter='active'){
     return showDetails('待办清单','todos',data=>{
@@ -5668,6 +5972,7 @@
         const version=detailVersion;
         const updated=()=>{
           loadTodos();
+          if(app.classList.contains('personal-open')) loadPersonal();
           if(version===detailVersion) openTasks(filter);
         };
         detailAction(actions,t.done?'撤销完成':'完成',async()=>{
@@ -5691,27 +5996,57 @@
     });
   }
   byId('allTasks').onclick=()=>openTasks();
+  function openInterests() {
+    return showDetails('兴趣宇宙','personal',data=>{
+      const interests=data.interests || {};
+      const groups=(interests.categories || []).filter(group=>group.tags?.length);
+      if (!groups.length) {
+        detailNode(detailList,'und-facts',interests.tags?.join(' · ') || '还没有兴趣记录');
+      }
+      for (const group of groups) {
+        const row=detailNode(detailList,'und-row');
+        detailNode(row,'und-miss',group.name+(group.active?' · 活跃':''));
+        detailNode(row,'und-facts',group.tags.join(' · '));
+      }
+    });
+  }
+  function openPreferences() {
+    return showDetails('偏好档案','personal',data=>{
+      detailNode(detailList,'und-facts',data.interests?.tags?.join(' · ') || '还没有偏好标签');
+      detailAction(detailNode(detailList,'s-actions'),'查看记忆库',openMemory);
+    });
+  }
+  function openGrowth() {
+    return showDetails('成长轨迹','personal',data=>{
+      const {labels=[],values=[]}=data.growth || {};
+      if (!values.length) return detailNode(detailList,'und-miss','还没有成长记录');
+      detailNode(detailList,'und-miss','每月综合指数');
+      labels.forEach((label,i)=>detailNode(detailList,'und-row',label+'　'+(values[i]??'—')));
+    });
+  }
   const cardLinks=[
     [byId('cMemory').closest('article'),openMemory],
     [byId('cMsgs').closest('article'),openCalendar],
-    [byId('cDoing').closest('article'),()=>{goMobile('today');byId('tdPanel').scrollIntoView({block:'start'});}],
+    [byId('cDoing').closest('article'),()=>openTasks()],
+    [byId('cInterests').closest('article'),openInterests],
+    [byId('prefTags').closest('article'),openPreferences],
+    [byId('moodList').closest('article'),openMemory],
+    [app.querySelector('.p-growth'),openGrowth],
     [app.querySelector('.p-ai'),openUndModal],
     [pProfile,null],[pEmotion,null]
   ];
-  function syncCardLinks(){
-    cardLinks.forEach(([card])=>{
-      if (phone.matches) {card.setAttribute('role','button');card.tabIndex=0;}
-      else {card.removeAttribute('role');card.removeAttribute('tabindex');}
-    });
-  }
   cardLinks.forEach(([card,action])=>{
-    if (action) card.addEventListener('click',()=>{if(phone.matches) action();});
+    card.setAttribute('role','button');
+    card.setAttribute('aria-haspopup','dialog');
+    card.tabIndex=0;
+    if (action) card.addEventListener('click',()=>action());
     card.addEventListener('keydown',e=>{
-      if (phone.matches && (e.key==='Enter'||e.key===' ')) {e.preventDefault();card.click();}
+      if (e.key==='Enter'||e.key===' ') {
+        e.preventDefault();
+        if (!e.repeat) card.click();
+      }
     });
   });
-  syncCardLinks();
-  phone.addEventListener('change',syncCardLinks);
 
   byId('mpHead').onclick=()=>{
     if (phone.matches) goMobile('settings');
@@ -5804,12 +6139,12 @@
     if (prompt) prompt.disabled = !isToday;
   }
 
-  async function loadDay(date) {
+  async function loadDay(date, initial = false) {
     if (busy || uploading || switchingDay) { sToast('请等当前操作完成');return; }
     switchingDay=true;updateSend();
     try {
       var d = await XiaoLiAPI.getSession(date);
-      if (phone.matches && app.matches('.settings-open,.personal-open,.today-open')) navChat.click();
+      if (!initial && app.matches('.settings-open,.personal-open,.today-open')) navChat.click();
       followReply = true;
       thread.innerHTML = '';
       thread.classList.remove('has-msg');
@@ -5825,22 +6160,39 @@
       setViewDate(d.date || date);
       scrollThread();
     } catch (e) {
-      if (document.body.classList.contains('entered')) sToast('加载对话失败，请重试');
+      if (!initial && app.matches('.settings-open,.personal-open,.today-open')) {
+        sToast('对话读取失败，请重新选择日期');
+      } else {
+        thread.querySelector('.day-retry')?.remove();
+        app.classList.add('chatting');
+        const error=addError('对话读取失败');
+        error.parentElement.classList.add('day-retry');
+        recoveryButton(error,'重新读取',()=>loadDay(date));
+      }
     } finally { switchingDay=false;updateSend(); }
   }
 
+  let calendarVersion = 0;
   async function renderCalendar() {
-    var data;
-    var requested = calMonth;
-    try { data = await XiaoLiAPI.getCalendar(requested); }
-    catch (e) { sToast('无法读取日历'); data = { days: {} }; }
-    if (requested !== calMonth) return;
-    var days = (data && data.days) || {};
-    var parts = calMonth.split('-');
-    var y = +parts[0], m = +parts[1];
+    const version = ++calendarVersion;
+    const requested = calMonth;
+    const [y,m] = requested.split('-').map(Number);
     document.getElementById('calTitle').textContent = y + '年' + m + '月';
-    var grid = document.getElementById('calGrid');
-    grid.innerHTML = '';
+    const grid = document.getElementById('calGrid');
+    grid.replaceChildren();
+    detailNode(grid,'cal-status','正在读取日历…').setAttribute('role','status');
+    let data;
+    try {
+      data = await XiaoLiAPI.getCalendar(requested);
+    } catch (_) {
+      if (version !== calendarVersion) return;
+      grid.replaceChildren();
+      detailNode(grid,'cal-status','读取失败 · 点击重试','button').onclick = renderCalendar;
+      return;
+    }
+    if (version !== calendarVersion) return;
+    const days = data?.days || {};
+    grid.replaceChildren();
     var start = (new Date(y, m - 1, 1).getDay() + 6) % 7;
     var dim = new Date(y, m, 0).getDate();
     for (var i = 0; i < start; i++) {
@@ -5863,6 +6215,7 @@
       if (ds === sel) cell.classList.add('selected');
       if (days[ds] || ds===today) {
         cell.tabIndex = 0; cell.setAttribute('role','button');
+        cell.setAttribute('aria-label',ds + (ds===today ? ' 今天' : ' 查看对话'));
         cell.onkeydown = function (event) {
           if (event.key === 'Enter' || event.key === ' ') {event.preventDefault();this.click();}
         };
@@ -5879,7 +6232,9 @@
 
   function enterBlankPreview() {
     closeCalendar();
-    if (phone.matches) navChat.click();
+    if (busy || uploading || switchingDay) { sToast('请等当前操作完成');return; }
+    navChat.click();
+    followReply = true;
     app.classList.remove('viewing-history', 'chatting');
     app.classList.add('preview-blank');
     thread.innerHTML = '';
@@ -5887,7 +6242,7 @@
     if (prompt) prompt.disabled = false;
     var bar = document.getElementById('histBar');
     if (bar) {
-      bar.hidden = !phone.matches;
+      bar.hidden = false;
       document.getElementById('histText').textContent='正在预览空白开场';
     }
     viewDate = null;
@@ -5897,13 +6252,12 @@
   function openCalendar() {
     if (busy || uploading || switchingDay) {sToast('请等当前操作完成再查看历史');return;}
     calMonth = (viewDate || todayStr()).slice(0, 7);
-    document.getElementById('calModal').classList.add('open');
-    document.getElementById('calModal').setAttribute('aria-hidden', 'false');
+    showDialog(calModal);
     renderCalendar();
   }
   function closeCalendar() {
-    document.getElementById('calModal').classList.remove('open');
-    document.getElementById('calModal').setAttribute('aria-hidden', 'true');
+    calendarVersion++;
+    hideDialog(calModal);
   }
   function shiftMonth(delta) {
     var p = calMonth.split('-');
@@ -5934,60 +6288,8 @@
     if (app.classList.contains('preview-blank')) loadDay(todayStr());
   });
 
-  /* Personal 横向分页：鼠标拖拽 + 滚轮翻页 */
-  (function () {
-    var track = document.getElementById('pTrack');
-    if (!track || track.childElementCount < 2) return;
-    var down = false, startX = 0, startLeft = 0, lastX = 0, startPage = 0;
-
-    track.addEventListener('pointerdown', function (e) {
-      if (e.pointerType === 'touch') return;   // 触摸走原生滚动
-      down = true;
-      startX = lastX = e.clientX;
-      startLeft = track.scrollLeft;
-      startPage = Math.round(startLeft / (track.clientWidth + 24));
-      track.classList.add('dragging');
-      track.style.scrollSnapType = 'none';
-      try { track.setPointerCapture(e.pointerId); } catch (err) {}
-    });
-    track.addEventListener('pointermove', function (e) {
-      if (!down) return;
-      lastX = e.clientX;
-      track.scrollLeft = startLeft - (e.clientX - startX);
-    });
-    function endDrag() {
-      if (!down) return;
-      down = false;
-      track.classList.remove('dragging');
-      track.style.scrollSnapType = '';
-      var pageW = track.clientWidth + 24;
-      var pages = track.children.length;
-      var dx = startX - lastX;          // 向左拖为正 → 下一页
-      var target = startPage;
-      if (dx > 60) target = Math.min(pages - 1, startPage + 1);
-      else if (dx < -60) target = Math.max(0, startPage - 1);
-      track.scrollTo({ left: target * pageW, behavior: 'smooth' });
-    }
-    track.addEventListener('pointerup', endDrag);
-    track.addEventListener('pointercancel', endDrag);
-
-    var wheelLock = false;
-    track.addEventListener('wheel', function (e) {
-      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-      e.preventDefault();
-      if (wheelLock) return;
-      wheelLock = true;
-      setTimeout(function () { wheelLock = false; }, 550);
-      var pageW = track.clientWidth + 24;
-      var pages = track.children.length;
-      var cur = Math.round(track.scrollLeft / pageW);
-      var target = Math.min(pages - 1, Math.max(0, cur + (e.deltaY > 0 ? 1 : -1)));
-      track.scrollTo({ left: target * pageW, behavior: 'smooth' });
-    }, { passive: false });
-  })();
-
   /* 首次加载：今天有对话就渲染，没有就保持空白（显示 Give Xiao Li a soul） */
-  loadDay(todayStr());
+  loadDay(todayStr(), true);
 
 /* ============ 工作区面板 ============ */
 const workspace = (function () {
@@ -6189,11 +6491,12 @@ const workspace = (function () {
     feedback.textContent = '';
     window.removeEventListener('beforeunload', onLeave);
   }
-  function allowDiscard() {
-    return !saving && (!dirty() || window.confirm('还有未保存的修改，确定放弃吗？'));
+  async function allowDiscard() {
+    if (saving) return false;
+    return !dirty() || await askConfirm('还有未保存的修改，确定放弃吗？',{yes:'放弃修改'});
   }
-  cancel.onclick = () => {
-    if (!allowDiscard()) return;
+  cancel.onclick = async () => {
+    if (!await allowDiscard()) return;
     const op = panel.dataset.action;
     clearAction();
     tools.querySelector('[data-op="' + op + '"]').focus();
@@ -6385,8 +6688,8 @@ const workspace = (function () {
     closeBtn.focus({preventScroll:true});
     loadWorkspace(path);
   }
-  function closeModal() {
-    if (!allowDiscard()) return;
+  async function closeModal() {
+    if (!await allowDiscard()) return;
     ++revision;
     hidePreview();
     modal.classList.remove('open');
